@@ -1,0 +1,17 @@
+column,dtype,missing_count,missing_pct,nunique
+Problem,int64,0,0.0,13006
+Feedback,bool,0,0.0,2
+n,int64,0,0.0,18
+Block,int64,0,0.0,5
+Ha,int64,0,0.0,129
+pHa,float64,0,0.0,14
+La,int64,0,0.0,81
+Hb,int64,0,0.0,138
+pHb,float64,0,0.0,14
+Lb,int64,0,0.0,92
+LotShapeB,int64,0,0.0,4
+LotNumB,int64,0,0.0,8
+Amb,bool,0,0.0,2
+Corr,int64,0,0.0,3
+bRate,float64,0,0.0,1525
+bRate_std,float64,0,0.0,2902
