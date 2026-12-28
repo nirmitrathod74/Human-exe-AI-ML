@@ -1,0 +1,47 @@
+dataset:
+  name: choices13k
+  github_owner: jcpeterson
+  github_repo: choices13k
+  required_files:
+    - c13k_selections.csv
+    - c13k_problems.json
+    - README.md
+  raw_dir: data/raw/choices13k
+  interim_dir: data/interim
+  processed_dir: data/processed
+  splits_dir: data/splits
+  manifests_dir: data/manifests
+  sample_dir: data/sample
+
+validation:
+  expected_approx_rows: 13006
+  prob_sum_tolerance: 1.0e-3
+  prob_bound_tolerance: 1.0e-6
+  target_col: bRate
+  expected_csv_columns:
+    - Problem
+    - Feedback
+    - n
+    - Block
+    - Ha
+    - pHa
+    - La
+    - Hb
+    - pHb
+    - Lb
+    - LotShapeB
+    - LotNumB
+    - Amb
+    - Corr
+    - bRate
+    - bRate_std
+
+download:
+  timeout_seconds: 60
+  max_retries: 4
+  backoff_base_seconds: 2.0
+  user_agent: "HUMAN.EXE-ML-Pipeline/1.0"
+
+licensing:
+  default_status: "RESEARCH_INTERNAL_PROTOTYPE_PENDING_VERIFICATION"
+  note: "Verify explicit commercial license before production deployment or redistribution."

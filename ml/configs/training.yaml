@@ -1,0 +1,32 @@
+seed: 42
+test_size: 0.20
+cv_folds: 5
+tuning_cv_folds: 3
+max_cpu_threads: 12
+reserve_cpu_threads: 2
+
+clip_predictions: true
+clip_min: 0.0
+clip_max: 1.0
+
+primary_metric: rmse
+
+models:
+  run_mean_baseline: true
+  run_ev_heuristic: true
+  run_ridge: true
+  run_fractional_logit: true
+  run_random_forest: true
+  run_extra_trees: true
+  run_hist_gbr: true
+  run_xgboost: true
+  run_lightgbm: true
+  run_catboost: true
+  run_mlp: true
+
+artifacts:
+  models_dir: artifacts/models
+  preprocessors_dir: artifacts/preprocessors
+  metadata_dir: artifacts/metadata
+  checkpoints_dir: artifacts/checkpoints
+  primary_model_filename: risk_choice_model_v1.joblib

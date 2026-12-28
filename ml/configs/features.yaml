@@ -1,0 +1,27 @@
+target_col: bRate
+exclude_cols:
+  - bRate
+  - bRate_std
+  - Problem
+  - problem
+  - csv_row_index
+  - n
+  - group_id
+  - split
+
+context_numeric_cols:
+  - Feedback
+  - Amb
+  - Block
+  - LotNumB
+
+context_categorical_cols:
+  - LotShapeB
+  - Corr
+
+payoff_consolidation_decimals: 8
+zero_tolerance: 1.0e-12
+stochastic_dominance_grid_points: 200
+
+# Optional variant for ambiguous problems (participant-visible features)
+build_visible_variant: true

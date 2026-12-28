@@ -1,0 +1,36 @@
+seed: 42
+storage_path: artifacts/checkpoints/optuna_studies.db
+top_k_families: 3
+cv_folds: 5
+n_trials_per_family: 45
+timeout_seconds_per_family: 600
+pruner: median
+
+search_spaces:
+  xgboost:
+    n_estimators: [100, 1500]
+    max_depth: [2, 10]
+    learning_rate: [0.005, 0.2]
+    subsample: [0.6, 1.0]
+    colsample_bytree: [0.5, 1.0]
+    min_child_weight: [1, 30]
+    reg_alpha: [1.0e-8, 10.0]
+    reg_lambda: [1.0e-3, 100.0]
+
+  lightgbm:
+    num_leaves: [8, 128]
+    max_depth: [3, 12]
+    learning_rate: [0.005, 0.2]
+    n_estimators: [100, 1500]
+    min_child_samples: [5, 100]
+    subsample: [0.6, 1.0]
+    colsample_bytree: [0.5, 1.0]
+    reg_alpha: [1.0e-8, 10.0]
+    reg_lambda: [1.0e-3, 100.0]
+
+  catboost:
+    iterations: [100, 1500]
+    depth: [4, 10]
+    learning_rate: [0.005, 0.2]
+    l2_leaf_reg: [1.0, 30.0]
+    random_strength: [0.0, 10.0]

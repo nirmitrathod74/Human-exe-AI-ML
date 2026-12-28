@@ -1,0 +1,44 @@
+# Virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Logs & databases
+*.log
+*.sqlite
+*.sqlite3
+*.db
+logs/
+
+# Model & binary artifacts
+*.joblib
+*.pkl
+*.pth
+*.cbm
+*.ubj
+catboost_info/
+artifacts/
+backups/
+checkpoints/
+
+# Raw, interim, and processed datasets (never redistribute raw/restricted data)
+data/raw/
+data/processed/
+data/interim/
+
+# IDE & OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
