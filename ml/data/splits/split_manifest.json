@@ -1,0 +1,20 @@
+{
+  "created_at_utc": "2026-12-28T11:47:36.513637+00:00",
+  "seed": 42,
+  "test_size_requested": 0.2,
+  "cv_folds": 5,
+  "total_rows": 14568,
+  "total_unique_groups": 12992,
+  "train_rows": 11666,
+  "test_rows": 2902,
+  "train_unique_groups": 10393,
+  "test_unique_groups": 2599,
+  "train_test_group_overlap": 0,
+  "fold_sizes": {
+    "0": 2334,
+    "1": 2333,
+    "2": 2333,
+    "3": 2333,
+    "4": 2333
+  }
+}
