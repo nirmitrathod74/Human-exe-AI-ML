@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HBD-1 Game Event Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "game_id",
+    "game_version",
+    "session_id",
+    "pseudonymous_user_id",
+    "trial_id",
+    "difficulty",
+    "event_type",
+    "event_timestamp",
+    "available_actions",
+    "selected_action",
+    "outcome",
+    "response_time_ms",
+    "consent_status"
+  ],
+  "properties": {
+    "game_id": {
+      "type": "string",
+      "enum": [
+        "balloon_risk",
+        "resource_allocation",
+        "delay_reward",
+        "memory_match",
+        "route_planner",
+        "virtual_life"
+      ]
+    },
+    "game_version": {"type": "string"},
+    "session_id": {"type": "string"},
+    "pseudonymous_user_id": {"type": "string"},
+    "trial_id": {"type": "integer", "minimum": 0},
+    "difficulty": {"type": ["string", "number"]},
+    "event_type": {"type": "string"},
+    "event_timestamp": {"type": "string", "format": "date-time"},
+    "available_actions": {"type": "array", "items": {"type": "string"}},
+    "selected_action": {"type": ["string", "null"]},
+    "outcome": {"type": "object"},
+    "response_time_ms": {"type": ["number", "null"], "minimum": 0},
+    "consent_status": {"type": "string", "enum": ["GRANTED_PERSONAL", "GRANTED_SHARED", "REVOKED", "NONE"]}
+  }
+}
