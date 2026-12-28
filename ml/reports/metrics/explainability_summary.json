@@ -1,0 +1,184 @@
+{
+  "method": "shap_tree_explainer",
+  "model_name": "catboost",
+  "n_samples_explained": 400,
+  "note": "Values reflect statistical model contributions on aggregate data, not causal psychological traits.",
+  "top_15_features": [
+    {
+      "feature": "risk_return_tradeoff",
+      "importance": 0.023130676956940013
+    },
+    {
+      "feature": "ev_diff_norm",
+      "importance": 0.0217660240438341
+    },
+    {
+      "feature": "ev_diff",
+      "importance": 0.01848974089605747
+    },
+    {
+      "feature": "ev_diff_symlog",
+      "importance": 0.015199252840859505
+    },
+    {
+      "feature": "p_gain_diff",
+      "importance": 0.01282750893331273
+    },
+    {
+      "feature": "b_fosd_a",
+      "importance": 0.011494472890626786
+    },
+    {
+      "feature": "min_diff",
+      "importance": 0.011330656933363135
+    },
+    {
+      "feature": "ev_diff_x_feedback",
+      "importance": 0.010657918387807537
+    },
+    {
+      "feature": "B_p_pos",
+      "importance": 0.010143233347096256
+    },
+    {
+      "feature": "Amb",
+      "importance": 0.010054540109877313
+    },
+    {
+      "feature": "max_diff",
+      "importance": 0.009903079189929056
+    },
+    {
+      "feature": "a_fosd_b",
+      "importance": 0.00849257256649762
+    },
+    {
+      "feature": "A_p_pos",
+      "importance": 0.00751439147314375
+    },
+    {
+      "feature": "exp_pos_diff",
+      "importance": 0.00681630578223461
+    },
+    {
+      "feature": "B_exp_neg",
+      "importance": 0.006169719239549554
+    }
+  ],
+  "local_examples": [
+    {
+      "sample_idx": 0,
+      "predicted_bRate": 0.46159634395767835,
+      "top_contributions": [
+        {
+          "feature": "ev_diff_symlog",
+          "shap_value": -0.01692
+        },
+        {
+          "feature": "ev_diff",
+          "shap_value": -0.01636
+        },
+        {
+          "feature": "min_diff",
+          "shap_value": 0.01514
+        },
+        {
+          "feature": "B_p_pos",
+          "shap_value": 0.01132
+        },
+        {
+          "feature": "max_diff",
+          "shap_value": -0.01069
+        },
+        {
+          "feature": "ev_diff_norm",
+          "shap_value": -0.0105
+        },
+        {
+          "feature": "risk_return_tradeoff",
+          "shap_value": -0.00766
+        },
+        {
+          "feature": "A_min",
+          "shap_value": -0.00717
+        }
+      ]
+    },
+    {
+      "sample_idx": 1,
+      "predicted_bRate": 0.3738107515342076,
+      "top_contributions": [
+        {
+          "feature": "ev_diff_norm",
+          "shap_value": -0.02767
+        },
+        {
+          "feature": "ev_diff",
+          "shap_value": -0.02466
+        },
+        {
+          "feature": "p_gain_diff",
+          "shap_value": -0.02208
+        },
+        {
+          "feature": "ev_diff_symlog",
+          "shap_value": -0.02067
+        },
+        {
+          "feature": "exp_pos_diff",
+          "shap_value": 0.01085
+        },
+        {
+          "feature": "risk_return_tradeoff",
+          "shap_value": -0.00975
+        },
+        {
+          "feature": "Block",
+          "shap_value": -0.00864
+        },
+        {
+          "feature": "max_diff",
+          "shap_value": 0.00807
+        }
+      ]
+    },
+    {
+      "sample_idx": 2,
+      "predicted_bRate": 0.6089935538318619,
+      "top_contributions": [
+        {
+          "feature": "p_gain_diff",
+          "shap_value": 0.01916
+        },
+        {
+          "feature": "A_p_pos",
+          "shap_value": 0.01688
+        },
+        {
+          "feature": "Amb",
+          "shap_value": -0.01622
+        },
+        {
+          "feature": "ev_diff",
+          "shap_value": -0.01595
+        },
+        {
+          "feature": "A_exp_neg",
+          "shap_value": 0.01333
+        },
+        {
+          "feature": "ev_diff_symlog",
+          "shap_value": -0.01229
+        },
+        {
+          "feature": "A_downside_risk",
+          "shap_value": 0.01108
+        },
+        {
+          "feature": "A_p_loss",
+          "shap_value": 0.01013
+        }
+      ]
+    }
+  ]
+}
