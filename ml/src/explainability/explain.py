@@ -51,7 +51,6 @@ def generate_explanations(
     feat_names = _get_transformed_feature_names(preprocessor, X_trans.shape[1])
 
     method_used = "permutation"
-    shap_summary: list[dict[str, Any]] = []
     local_examples: list[dict[str, Any]] = []
 
     try:

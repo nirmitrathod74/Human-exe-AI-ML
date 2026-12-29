@@ -55,15 +55,13 @@ def consolidate_distribution(
     return outcomes, probs
 
 
-def compute_gamble_features(
-    dist: list[list[float]] | list[tuple[float, float]],
+def _compute_gamble_features_from_arrays(
+    x: np.ndarray,
+    p: np.ndarray,
     prefix: str,
-    decimals: int = 8,
     zero_tol: float = ZERO_TOL,
 ) -> dict[str, float]:
-    """Compute all 25 distribution-level features for a single gamble."""
-    x, p = consolidate_distribution(dist, decimals=decimals, zero_tol=zero_tol)
-
+    """Compute distribution-level features from already-consolidated (x, p) arrays."""
     ev = float(np.sum(p * x))
     diff = x - ev
     var = float(np.sum(p * (diff ** 2)))
@@ -145,6 +143,17 @@ def compute_gamble_features(
     }
 
 
+def compute_gamble_features(
+    dist: list[list[float]] | list[tuple[float, float]],
+    prefix: str,
+    decimals: int = 8,
+    zero_tol: float = ZERO_TOL,
+) -> dict[str, float]:
+    """Compute all distribution-level features for a single gamble."""
+    x, p = consolidate_distribution(dist, decimals=decimals, zero_tol=zero_tol)
+    return _compute_gamble_features_from_arrays(x, p, prefix, zero_tol=zero_tol)
+
+
 def _check_fosd(
     xa: np.ndarray, pa: np.ndarray,
     xb: np.ndarray, pb: np.ndarray,
@@ -172,11 +181,10 @@ def compute_pair_features(
     zero_tol: float = ZERO_TOL,
 ) -> dict[str, Any]:
     """Compute full gamble A, gamble B, comparison, dominance, and context features."""
-    fa = compute_gamble_features(dist_a, "A", decimals=decimals, zero_tol=zero_tol)
-    fb = compute_gamble_features(dist_b, "B", decimals=decimals, zero_tol=zero_tol)
-
     xa, pa = consolidate_distribution(dist_a, decimals=decimals, zero_tol=zero_tol)
     xb, pb = consolidate_distribution(dist_b, decimals=decimals, zero_tol=zero_tol)
+    fa = _compute_gamble_features_from_arrays(xa, pa, "A", zero_tol=zero_tol)
+    fb = _compute_gamble_features_from_arrays(xb, pb, "B", zero_tol=zero_tol)
     b_fosd_a, a_fosd_b = _check_fosd(xa, pa, xb, pb)
 
     ev_diff = fb["B_ev"] - fa["A_ev"]
