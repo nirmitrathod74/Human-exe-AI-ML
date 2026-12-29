@@ -1,0 +1,123 @@
+# HUMAN.EXE — CPC18 Individual Risky-Choice Training Configuration (Issue 07)
+# Status: TRAINING_PIPELINE_READY (DO NOT EXECUTE WITHOUT EXPLICIT AUTHORIZATION)
+
+config_version: "1.0.0"
+task_name: "cpc18_individual_risky_choice"
+status: "TRAINING_PIPELINE_READY"
+random_seed: 42
+
+dataset:
+  name: "CPC18"
+  license: "CC-BY-4.0"
+  path: "data/external/cpc18/all_cpc18_raw_data.csv"
+  sha256: "cb0dab5ca34adebc49f2dfe57f98096ab74468dea5a12a4558ce5c50ef07952d"
+  partition_manifest: "reports/datasets/CPC18_PARTITION_MANIFEST.csv"
+  total_trials: 694500
+  participants:
+    train: 648
+    val: 139
+    test: 139
+  forbidden_current_trial_cols: ["B", "Button", "Payoff", "Forgone", "RT", "Apay", "Bpay"]
+  identifier_cols: ["SubjID", "GameID", "Set"]
+
+features:
+  schema_version: "cpc18_combined_v1.0.0"
+  context_schema_version: "cpc18_context_v1.0.0"
+  modes: ["CONTEXT_ONLY", "HISTORY_ONLY", "CONTEXT_PLUS_HISTORY"]
+  default_mode: "CONTEXT_PLUS_HISTORY"
+  history_windows: [3, 5, 10, 20]
+  expected_dimensions:
+    CONTEXT_ONLY: 41
+    HISTORY_ONLY: 52
+    CONTEXT_PLUS_HISTORY: 93
+  mask_ambiguous_b_probs: true
+  mask_hidden_feedback_outcomes: true
+
+target:
+  column: "B"
+  type: "binary_classification"
+  positive_label: 1
+  loss: "binary_cross_entropy"
+
+splitting:
+  strategy: "participant_level_fixed_manifest"
+  group_column: "SubjID"
+  chronology_keys:
+    ByProb: ["SubjID", "chrono_phase=0", "Order", "Trial"]
+    ByFB: ["SubjID", "chrono_phase=Feedback", "Order", "Trial"]
+  evaluation_modes: ["MODE_A_COLD_START", "MODE_B_SEQUENTIAL_PERSONALIZATION"]
+  history_bins: ["0", "1-5", "6-10", "11-25", "26-50", "51-100", "101-250", "251+"]
+
+preprocessing:
+  candidates: ["median_impute_plus_standard", "median_impute_plus_robust", "native_nan_passthrough"]
+  missing_value_strategy: "preserve_structural_nan_fit_imputer_inside_train_only"
+  feature_selection_strategy: "none_by_default_ablate_mode_only"
+
+models:
+  candidates:
+    - name: "majority_baseline"
+      family: "baseline"
+    - name: "previous_choice_baseline"
+      family: "baseline"
+    - name: "l2_logistic_regression"
+      family: "linear"
+      search_space:
+        C: [0.001, 0.01, 0.1, 1.0, 10.0]
+    - name: "hierarchical_logistic_regression"
+      family: "personalized_linear"
+      search_space:
+        lambda_personal: [0.5, 2.0, 5.0, 10.0, 25.0]
+    - name: "catboost_classifier"
+      family: "gbdt"
+      search_space:
+        depth: [4, 6, 8]
+        learning_rate: [0.02, 0.05, 0.1]
+        l2_leaf_reg: [1.0, 3.0, 10.0]
+    - name: "xgboost_classifier"
+      family: "gbdt"
+      search_space:
+        max_depth: [4, 6, 8]
+        learning_rate: [0.02, 0.05, 0.1]
+        reg_lambda: [1.0, 5.0, 10.0]
+    - name: "compact_gru"
+      family: "sequence_optional"
+      enabled_by_default: false
+      search_space:
+        hidden_size: [32, 64]
+        dropout: [0.1, 0.3]
+
+early_stopping:
+  enabled: true
+  metric: "log_loss"
+  patience: 50
+
+evaluation_metrics:
+  - "accuracy"
+  - "balanced_accuracy"
+  - "precision"
+  - "recall"
+  - "f1"
+  - "roc_auc"
+  - "log_loss"
+  - "brier_score"
+  - "ece"
+  - "macro_user_accuracy"
+  - "macro_user_log_loss"
+
+artifacts:
+  output_dir: "artifacts/candidates/cpc18_v1"
+  checkpoint_dir: "artifacts/checkpoints/cpc18_v1"
+  reports_dir: "reports/cpc18_v1"
+  overwrite_existing: false
+
+hardware:
+  device: "auto"
+  gpu_fallback: "cpu"
+  reserve_cpu_threads: 2
+  max_ram_gb: 12
+  dtype: "float32"
+
+checkpointing:
+  enabled: true
+  resume_supported: true
+  save_every_fold: true

@@ -1,0 +1,91 @@
+# HUMAN.EXE — Personalized Choice Model (HBD-1) Configuration (Issue 07)
+# Status: AWAITING_CONSENTED_USER_DATA (DO NOT FABRICATE LABELS)
+
+config_version: "1.0.0"
+task_name: "personalized_choice_hbd1"
+status: "AWAITING_CONSENTED_USER_DATA"
+random_seed: 42
+
+dataset:
+  name: "HBD-1"
+  path: "data/processed/hbd1_approved_decisions.jsonl"
+  scenario_bank_candidate: "data/scenarios/hbd1_scenario_bank_300_v3_1_candidate.json"
+  min_eligible_decisions: 100
+  min_independent_users: 5
+  reject_header_only: true
+  require_shared_consent: true
+  exclude_assisted: true
+  exclude_skipped: true
+  dedup_and_supersede_revisions: true
+
+features:
+  schema_version: "preference_12d_v2.0.0"
+  n_dimensions: 12
+  dimensions:
+    - "financial_security"
+    - "financial_upside"
+    - "risk"
+    - "independence"
+    - "career_growth"
+    - "learning_opportunity"
+    - "family_alignment"
+    - "work_life_balance"
+    - "time_commitment"
+    - "flexibility"
+    - "stability"
+    - "personal_interest"
+
+target:
+  column: "actual_choice"
+  type: "binary_classification"
+  mapping: {"A": 0, "B": 1}
+  loss: "prior_anchored_l2_logistic"
+
+splitting:
+  strategy: "user_independent_group_kfold"
+  group_column: "pseudonymous_user_id"
+  max_splits: 5
+  chronological_prequential: true
+  predict_before_update: true
+
+preprocessing:
+  candidates: ["none_canonical_scale"]
+  missing_value_strategy: "mask_missing_distinguish_from_zero"
+  feature_selection_strategy: "none_all_12_canonical_dims"
+
+models:
+  candidates:
+    - name: "hierarchical_l2_logistic"
+      family: "personalized_linear"
+      search_space:
+        global_l2: [0.1, 1.0, 10.0]
+        personal_l2: [0.5, 2.0, 5.0, 10.0]
+        recency_half_life_days: [null, 30.0, 90.0]
+
+early_stopping:
+  enabled: false
+  metric: "log_loss"
+
+evaluation_metrics:
+  - "accuracy"
+  - "precision"
+  - "recall"
+  - "f1"
+  - "brier_score"
+  - "log_loss"
+  - "per_user_macro_metrics"
+
+artifacts:
+  output_dir: "artifacts/candidates/hbd1_v1"
+  checkpoint_dir: "artifacts/checkpoints/hbd1_v1"
+  reports_dir: "reports/hbd1_v1"
+  overwrite_existing: false
+
+hardware:
+  device: "cpu"
+  gpu_fallback: "cpu"
+  reserve_cpu_threads: 2
+
+checkpointing:
+  enabled: true
+  resume_supported: true
