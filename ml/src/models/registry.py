@@ -507,11 +507,21 @@ class LocalModelRegistry:
             reg = self._load_registry_data()
             active_id = reg.get("active_model_id")
             items = []
+            trained_caps: set[str] = set()
             for m in reg.get("models", []):
                 pub = _public_entry(m)
                 pub["is_active"] = m.get("model_id") == active_id
+                cap = m.get("capability")
+                if isinstance(cap, str) and cap:
+                    trained_caps.add(cap)
                 items.append(pub)
-            items.extend(_static_capability_catalog())
+            # Omit superseded static placeholders once a trained artifact exists for that capability
+            cap_aliases = {"individual_risky_choice": "individual_risky_choice_prediction"}
+            for entry in _static_capability_catalog():
+                ecap = str(entry.get("capability", ""))
+                if ecap in trained_caps or cap_aliases.get(ecap, "") in trained_caps:
+                    continue
+                items.append(entry)
             return items
 
     def get_model(self, model_id: str) -> dict[str, Any] | None:
