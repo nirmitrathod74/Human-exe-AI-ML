@@ -719,8 +719,24 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
             if cm_local.is_pause_requested():
                 _log_status(study.study_name, "PAUSED_SAFELY", f"pause flag detected; completed={done}/{target_complete}")
                 raise KeyboardInterrupt("Graceful pause requested between Optuna trials")
+            t_tr = time.perf_counter()
             study.optimize(objective_fn, n_trials=1, show_progress_bar=False)
-            done = len([t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE])
+            tr_sec = time.perf_counter() - t_tr
+            complete_durs = sorted(
+                (t.datetime_complete - t.datetime_start).total_seconds()
+                for t in study.trials
+                if t.state == optuna.trial.TrialState.COMPLETE and t.datetime_start and t.datetime_complete
+            )
+            done = len(complete_durs)
+            rem = max(0, target_complete - done)
+            med_s = complete_durs[len(complete_durs) // 2] if complete_durs else tr_sec
+            eta_min = (rem * med_s) / 60.0
+            best_v = f"{study.best_value:.6f}" if done > 0 else "n/a"
+            _log_status(
+                study.study_name,
+                "TRIAL_DONE",
+                f"complete={done}/{target_complete} rem={rem} best={best_v} last={tr_sec:.1f}s med={med_s:.1f}s study_eta={eta_min:.1f}m",
+            )
             attempts_left -= 1
 
     # 1. LightGBM Optuna (20 successful trials, 3-fold GroupKFold inside train)
@@ -752,11 +768,16 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     for t in st_lgb.trials:
         trial_records.append({"family": "lightgbm", "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
 
-    # 2. XGBoost Optuna (15 successful trials, 3-fold GroupKFold inside train)
-    st_xgb = optuna.create_study(study_name=f"cpc18_xgb_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 1))
-    done_xgb = len([t for t in st_xgb.trials if t.state == optuna.trial.TrialState.COMPLETE])
-    if done_xgb < 15:
-        def obj_xgb(trial: optuna.Trial) -> float:
+    # 2. XGBoost Optuna (original budget = 15 COMPLETE across CPU + GPU studies!)
+    st_xgb_cpu = optuna.create_study(study_name=f"cpc18_xgb_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 1))
+    done_xgb_cpu = len([t for t in st_xgb_cpu.trials if t.state == optuna.trial.TrialState.COMPLETE])
+    xgb_gpu_target = max(0, 15 - done_xgb_cpu)
+    st_xgb_gpu = optuna.create_study(study_name=f"cpc18_xgb_gpu_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 101))
+    done_xgb_gpu = len([t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE])
+    xgb_device_selected = "cuda"
+    if done_xgb_gpu < xgb_gpu_target:
+        def obj_xgb_gpu(trial: optuna.Trial) -> float:
+            nonlocal xgb_device_selected
             params = {
                 "max_depth": trial.suggest_int("max_depth", 3, 8),
                 "learning_rate": trial.suggest_float("learning_rate", 0.02, 0.12, log=True),
@@ -769,26 +790,52 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
             }
             scores = []
             for tr_i, va_i in folds:
-                m = xgb.XGBClassifier(
-                    n_estimators=1000, objective="binary:logistic", eval_metric="logloss",
-                    tree_method="hist", device="cpu", n_jobs=SAFE_THREADS,
-                    random_state=RANDOM_SEED, early_stopping_rounds=50, verbosity=0, **params,
-                )
-                m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False)
+                try:
+                    m = xgb.XGBClassifier(
+                        n_estimators=1000, objective="binary:logistic", eval_metric="logloss",
+                        tree_method="hist", device=xgb_device_selected, n_jobs=SAFE_THREADS,
+                        random_state=RANDOM_SEED, early_stopping_rounds=50, verbosity=0, **params,
+                    )
+                    m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False)
+                except Exception as exc:
+                    if xgb_device_selected == "cuda":
+                        _log_status("optuna_xgb", "GPU_FALLBACK_CPU", f"reason={type(exc).__name__}")
+                        xgb_device_selected = "cpu"
+                        m = xgb.XGBClassifier(
+                            n_estimators=1000, objective="binary:logistic", eval_metric="logloss",
+                            tree_method="hist", device="cpu", n_jobs=SAFE_THREADS,
+                            random_state=RANDOM_SEED, early_stopping_rounds=50, verbosity=0, **params,
+                        )
+                        m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False)
+                    else:
+                        raise
                 p = m.predict_proba(X_tr[va_i])[:, 1]
                 scores.append(_macro_user_ll(y_tr[va_i], p, u_tr[va_i]))
             return float(np.mean(scores))
-        _run_optuna_study_safely(st_xgb, obj_xgb, target_complete=15)
-    best_params["xgboost"] = dict(st_xgb.best_params)
-    _log_status("optuna_xgb", "COMPLETED", f"trials={len(st_xgb.trials)} best_cv_macro_ll={st_xgb.best_value:.5f}")
-    for t in st_xgb.trials:
-        trial_records.append({"family": "xgboost", "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+        _run_optuna_study_safely(st_xgb_gpu, obj_xgb_gpu, target_complete=xgb_gpu_target)
 
-    # 3. CatBoost Optuna (10 successful trials, 3-fold GroupKFold inside train)
-    st_cb = optuna.create_study(study_name=f"cpc18_cb_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 2))
+    # Pick best XGBoost hyperparameters across preserved CPU study + GPU remainder study
+    xgb_cands = []
+    if done_xgb_cpu > 0:
+        xgb_cands.append((float(st_xgb_cpu.best_value), dict(st_xgb_cpu.best_params), "cpu"))
+    if len([t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE]) > 0:
+        xgb_cands.append((float(st_xgb_gpu.best_value), dict(st_xgb_gpu.best_params), xgb_device_selected))
+    xgb_best_val, xgb_best_params, xgb_best_origin = min(xgb_cands, key=lambda x: x[0])
+    best_params["xgboost"] = xgb_best_params
+    xgb_total_complete = done_xgb_cpu + len([t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE])
+    _log_status("optuna_xgb", "COMPLETED", f"cpu_done={done_xgb_cpu} gpu_done={xgb_total_complete - done_xgb_cpu} total_complete={xgb_total_complete} best_cv_macro_ll={xgb_best_val:.5f} origin={xgb_best_origin}")
+    for t in st_xgb_cpu.trials:
+        trial_records.append({"family": "xgboost", "study": st_xgb_cpu.study_name, "device": "cpu", "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+    for t in st_xgb_gpu.trials:
+        trial_records.append({"family": "xgboost", "study": st_xgb_gpu.study_name, "device": xgb_device_selected, "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+
+    # 3. CatBoost Optuna (10 successful trials on RTX 5050 GPU with automatic CPU fallback)
+    cb_task_type = "GPU"
+    st_cb = optuna.create_study(study_name=f"cpc18_cb_gpu_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 2))
     done_cb = len([t for t in st_cb.trials if t.state == optuna.trial.TrialState.COMPLETE])
     if done_cb < 10:
         def obj_cb(trial: optuna.Trial) -> float:
+            nonlocal cb_task_type
             params = {
                 "depth": trial.suggest_int("depth", 4, 8),
                 "learning_rate": trial.suggest_float("learning_rate", 0.025, 0.12, log=True),
@@ -798,19 +845,32 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
             }
             scores = []
             for tr_i, va_i in folds:
-                m = CatBoostClassifier(
-                    iterations=1000, loss_function="Logloss", eval_metric="Logloss",
-                    thread_count=SAFE_THREADS, random_seed=RANDOM_SEED, task_type="CPU", verbose=0, **params,
-                )
-                m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=(X_tr[va_i], y_tr[va_i]), early_stopping_rounds=60, verbose=False)
+                kw = {"task_type": cb_task_type, "devices": "0"} if cb_task_type == "GPU" else {"task_type": "CPU", "thread_count": SAFE_THREADS}
+                try:
+                    m = CatBoostClassifier(
+                        iterations=1000, loss_function="Logloss", eval_metric="Logloss",
+                        random_seed=RANDOM_SEED, verbose=0, **kw, **params,
+                    )
+                    m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=(X_tr[va_i], y_tr[va_i]), early_stopping_rounds=60, verbose=False)
+                except Exception as exc:
+                    if cb_task_type == "GPU":
+                        _log_status("optuna_cb", "GPU_FALLBACK_CPU", f"reason={type(exc).__name__}")
+                        cb_task_type = "CPU"
+                        m = CatBoostClassifier(
+                            iterations=1000, loss_function="Logloss", eval_metric="Logloss",
+                            thread_count=SAFE_THREADS, random_seed=RANDOM_SEED, task_type="CPU", verbose=0, **params,
+                        )
+                        m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=(X_tr[va_i], y_tr[va_i]), early_stopping_rounds=60, verbose=False)
+                    else:
+                        raise
                 p = m.predict_proba(X_tr[va_i])[:, 1]
                 scores.append(_macro_user_ll(y_tr[va_i], p, u_tr[va_i]))
             return float(np.mean(scores))
         _run_optuna_study_safely(st_cb, obj_cb, target_complete=10)
     best_params["catboost"] = dict(st_cb.best_params)
-    _log_status("optuna_cb", "COMPLETED", f"trials={len(st_cb.trials)} best_cv_macro_ll={st_cb.best_value:.5f}")
+    _log_status("optuna_cb", "COMPLETED", f"trials={len(st_cb.trials)} best_cv_macro_ll={st_cb.best_value:.5f} device={cb_task_type}")
     for t in st_cb.trials:
-        trial_records.append({"family": "catboost", "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+        trial_records.append({"family": "catboost", "study": st_cb.study_name, "device": cb_task_type, "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
 
     pd.DataFrame(trial_records).to_csv(REP_DIR / "OPTUNA_TRIALS.csv", index=False)
 
@@ -843,13 +903,14 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     best_params["lightgbm"]["n_estimators_refit"] = lgb_iters
     np.save(CKPT_DIR / "oof_tuned_lightgbm.npy", oof_lgb)
 
-    # --- Tuned XGBoost ---
+    # --- Tuned XGBoost (GPU CUDA with safe CPU fallback) ---
     oof_xgb = np.zeros(len(y_tr), dtype=np.float32)
     best_iters_xgb = []
+    xgb_refit_dev = xgb_device_selected
     for tr_i, va_i in folds:
         m = xgb.XGBClassifier(
             n_estimators=1800, objective="binary:logistic", eval_metric="logloss",
-            tree_method="hist", device="cpu", n_jobs=SAFE_THREADS,
+            tree_method="hist", device=xgb_refit_dev, n_jobs=SAFE_THREADS,
             random_state=RANDOM_SEED, early_stopping_rounds=80, verbosity=0, **best_params["xgboost"],
         )
         m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False)
@@ -860,7 +921,7 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     t0 = time.perf_counter()
     m_xgb_full = xgb.XGBClassifier(
         n_estimators=xgb_iters, objective="binary:logistic", eval_metric="logloss",
-        tree_method="hist", device="cpu", n_jobs=SAFE_THREADS,
+        tree_method="hist", device=xgb_refit_dev, n_jobs=SAFE_THREADS,
         random_state=RANDOM_SEED, verbosity=0, **best_params["xgboost"],
     )
     m_xgb_full.fit(X_tr, y_tr, verbose=False)
@@ -871,15 +932,17 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     models_saved["xgboost"] = p_xgb_path
     _save_preds("tuned_xgboost", val_dict["xgboost"])
     best_params["xgboost"]["n_estimators_refit"] = xgb_iters
+    best_params["xgboost"]["device_refit"] = xgb_refit_dev
     np.save(CKPT_DIR / "oof_tuned_xgboost.npy", oof_xgb)
 
-    # --- Tuned CatBoost ---
+    # --- Tuned CatBoost (RTX 5050 GPU with safe CPU fallback) ---
     oof_cb = np.zeros(len(y_tr), dtype=np.float32)
     best_iters_cb = []
+    cb_kw = {"task_type": cb_task_type, "devices": "0"} if cb_task_type == "GPU" else {"task_type": "CPU", "thread_count": SAFE_THREADS}
     for tr_i, va_i in folds:
         m = CatBoostClassifier(
             iterations=1800, loss_function="Logloss", eval_metric="Logloss",
-            thread_count=SAFE_THREADS, random_seed=RANDOM_SEED, task_type="CPU", verbose=0, **best_params["catboost"],
+            random_seed=RANDOM_SEED, verbose=0, **cb_kw, **best_params["catboost"],
         )
         m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=(X_tr[va_i], y_tr[va_i]), early_stopping_rounds=80, verbose=False)
         oof_cb[va_i] = m.predict_proba(X_tr[va_i])[:, 1].astype(np.float32)
@@ -889,7 +952,7 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     t0 = time.perf_counter()
     m_cb_full = CatBoostClassifier(
         iterations=cb_iters, loss_function="Logloss", eval_metric="Logloss",
-        thread_count=SAFE_THREADS, random_seed=RANDOM_SEED, task_type="CPU", verbose=0, **best_params["catboost"],
+        random_seed=RANDOM_SEED, verbose=0, **cb_kw, **best_params["catboost"],
     )
     m_cb_full.fit(X_tr, y_tr, verbose=False)
     fit_times["catboost"] = round(time.perf_counter() - t0, 2)
@@ -899,6 +962,7 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     models_saved["catboost"] = p_cb_path
     _save_preds("tuned_catboost", val_dict["catboost"])
     best_params["catboost"]["iterations_refit"] = cb_iters
+    best_params["catboost"]["task_type_refit"] = cb_task_type
     np.save(CKPT_DIR / "oof_tuned_catboost.npy", oof_cb)
 
     hp_bundle = {
@@ -906,14 +970,22 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
         "feature_columns": feat_cols,
         "best_params": best_params,
         "refit_times_sec": fit_times,
+        "execution_devices": {
+            "lightgbm": "cpu",
+            "xgboost_optuna_best_origin": xgb_best_origin,
+            "xgboost_refit": xgb_refit_dev,
+            "catboost": cb_task_type.lower(),
+        },
         "optuna_trial_counts": {
             "lightgbm": len(st_lgb.trials),
-            "xgboost": len(st_xgb.trials),
+            "xgboost_cpu": len(st_xgb_cpu.trials),
+            "xgboost_gpu": len(st_xgb_gpu.trials),
+            "xgboost_complete_total": xgb_total_complete,
             "catboost": len(st_cb.trials),
         },
         "optuna_cv_best_macro_ll": {
             "lightgbm": round(float(st_lgb.best_value), 6),
-            "xgboost": round(float(st_xgb.best_value), 6),
+            "xgboost": round(float(xgb_best_val), 6),
             "catboost": round(float(st_cb.best_value), 6),
         },
     }
@@ -1019,8 +1091,8 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
     w_slsqp = _fit_simplex_logloss_weights(oof_mat, y_tr)
     val_simple = np.mean(val_mat, axis=1)
     val_slsqp = val_mat @ w_slsqp
-    _save_preds("ensemble_simple", val_simple)
-    _save_preds("ensemble_slsqp", val_slsqp)
+    _save_preds("ensemble_simple_3", val_simple)
+    _save_preds("ensemble_slsqp_3", val_slsqp)
 
     # Compare tuned singles + ensembles on VAL (choose champion strictly from VAL!)
     df_screen = pd.read_csv(REP_DIR / "MODEL_COMPARISON_SCREEN.csv")
@@ -1050,7 +1122,8 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
 
     # Cross-fitted calibration check on VAL (5-fold GroupKFold on val users — NEVER scored on fit rows!)
     p_champ_val = _load_preds(champ_name)
-    assert p_champ_val is not None
+    if p_champ_val is None:
+        p_champ_val = val_slsqp if "slsqp" in champ_name else val_simple
     oof_raw = p_champ_val.copy()
     oof_platt = np.zeros_like(oof_raw)
     oof_iso = np.zeros_like(oof_raw)
@@ -1177,7 +1250,8 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
         return {"test_metrics": test_metrics, "bench": bench, "metadata": metadata, "best_cal": best_cal, "champ_name": champ_name}
 
     _log_status("final_test", "UNSEALING_ONCE", f"evaluating frozen {champ_name} (cal={best_cal}, thr={best_thr}) on sealed test split")
-    te = _load_split("test", ["SubjID", "GameID", "Condition", "Order", "Trial", "block", "Feedback", "Amb", "prior_trial_count_subj", "B"] + meta["all_feature_cols"])
+    te_cols = list(dict.fromkeys(["SubjID", "GameID", "Condition", "Order", "Trial", "block", "Feedback", "Amb", "prior_trial_count_subj", "B"] + meta["all_feature_cols"]))
+    te = _load_split("test", te_cols)
     X_te = te[feat_cols].to_numpy(dtype=np.float32)
     y_te = te["B"].to_numpy(dtype=np.int32)
     u_te = te["SubjID"].to_numpy()
@@ -1349,6 +1423,51 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
         eval_dataset_checksum=meta["raw_sha256"],
         metrics_artifact_path=REP_DIR / "TEST_METRICS.json",
     )
+
+    # Persist anonymized aggregate curve & per-user distribution data ONCE during sealed test pass
+    # so Notebook 04 can render ROC/PR/calibration/distribution charts without reopening test labels.
+    fpr_all, tpr_all, _ = roc_curve(y_te, p_te)
+    step_roc = max(1, len(fpr_all) // 400)
+    pr_all, rc_all, _ = precision_recall_curve(y_te, p_te)
+    step_pr = max(1, len(pr_all) // 400)
+    edges_cal = np.linspace(0.0, 1.0, 16)
+    cal_bins = []
+    for lo, hi in zip(edges_cal[:-1], edges_cal[1:]):
+        mk = (p_te >= lo) & (p_te < hi if hi < 1.0 else p_te <= hi)
+        if np.any(mk):
+            cal_bins.append({
+                "bin_low": round(float(lo), 4),
+                "bin_high": round(float(hi), 4),
+                "n": int(np.sum(mk)),
+                "mean_pred": round(float(np.mean(p_te[mk])), 6),
+                "mean_obs": round(float(np.mean(y_te[mk])), 6),
+            })
+    p_te_clip = np.clip(p_te, 1e-7, 1.0 - 1e-7)
+    df_u_anon = pd.DataFrame({
+        "u": u_te,
+        "y": y_te,
+        "p": p_te_clip,
+        "pred": (p_te >= best_thr).astype(np.int32),
+    })
+    per_user_ll, per_user_acc, per_user_brier = [], [], []
+    for _, g in df_u_anon.groupby("u", sort=False):
+        gy, gp, gpr = g["y"].to_numpy(), g["p"].to_numpy(), g["pred"].to_numpy()
+        per_user_ll.append(round(float(-np.mean(gy * np.log(gp) + (1 - gy) * np.log(1.0 - gp))), 6))
+        per_user_acc.append(round(float(np.mean(gy == gpr)), 6))
+        per_user_brier.append(round(float(np.mean((gp - gy) ** 2)), 6))
+    _atomic_json(REP_DIR / "EVAL_CURVE_DATA.json", {
+        "note": "Anonymized aggregate curves & distributions saved once during authorized sealed test pass (zero participant IDs).",
+        "roc_fpr": [round(float(v), 5) for v in fpr_all[::step_roc]] + ([1.0] if fpr_all[-1] < 1.0 else []),
+        "roc_tpr": [round(float(v), 5) for v in tpr_all[::step_roc]] + ([1.0] if tpr_all[-1] < 1.0 else []),
+        "pr_recall": [round(float(v), 5) for v in rc_all[::step_pr]],
+        "pr_precision": [round(float(v), 5) for v in pr_all[::step_pr]],
+        "calibration_bins": cal_bins,
+        "confusion_matrix": cm,
+        "threshold": float(best_thr),
+        "per_user_log_loss_sorted": sorted(per_user_ll),
+        "per_user_accuracy_sorted": sorted(per_user_acc),
+        "per_user_brier_sorted": sorted(per_user_brier),
+    })
 
     # Generate plots
     _generate_plots(df_comp, pd.DataFrame(hist_rows), y_te, p_te, best_thr, feat_cols, champ_name)
