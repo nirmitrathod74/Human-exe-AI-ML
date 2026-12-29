@@ -1,0 +1,7 @@
+{
+  "total_missing_numeric_cells": 0,
+  "ev_diff_iqr_outliers_retained": 49,
+  "ev_diff_robust_z_outliers_retained": 0,
+  "isolation_forest_flags_retained": 234,
+  "note": "Extreme financial payoffs are legitimate behavioural observations and were NOT dropped."
+}

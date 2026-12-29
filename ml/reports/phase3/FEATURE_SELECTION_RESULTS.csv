@@ -1,0 +1,7 @@
+selector,top_k,model,oof_rmse,oof_mae,oof_r2,duration_sec
+mutual_info_in_fold,20,lightgbm,0.116586,0.091563,0.724223,27.05
+mutual_info_in_fold,40,lightgbm,0.110499,0.086193,0.752268,26.64
+mutual_info_in_fold,60,lightgbm,0.106845,0.083517,0.768381,27.0
+mutual_info_in_fold,90,lightgbm,0.0965,0.076246,0.811064,27.73
+mutual_info_in_fold,120,lightgbm,0.096072,0.075899,0.812734,28.29
+mutual_info_in_fold,173,lightgbm,0.095206,0.075274,0.816094,4.87

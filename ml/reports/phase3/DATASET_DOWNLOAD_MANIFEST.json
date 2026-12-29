@@ -1,0 +1,34 @@
+{
+  "generated_at_utc": "2026-12-28T15:00:00+00:00",
+  "datasets": {
+    "choices13k": {
+      "source": "https://github.com/jcpeterson/choices13k",
+      "commit_sha": "821ae7e88386b508ebb46fae76fac63cb62ec876",
+      "status": "DOWNLOADED_AND_VERIFIED",
+      "license": "unspecified_in_repo"
+    },
+    "cpc18": {
+      "source": "https://zenodo.org/api/records/2571510",
+      "doi": "10.5281/zenodo.2571510",
+      "license": "cc-by-4.0",
+      "files": {
+        "all_cpc18_raw_data.csv": {
+          "size_bytes": 65363460,
+          "sha256": "cb0dab5ca34adebc49f2dfe57f98096ab74468dea5a12a4558ce5c50ef07952d"
+        },
+        "cpc18_dictionary.pdf": {
+          "size_bytes": 198794,
+          "sha256": "d554b5767826cdbb85b3e875038123ef4586e982dbca3b3615eb87a6a52996e0"
+        }
+      },
+      "status": "DOWNLOADED_AND_VERIFIED",
+      "usage": "external_zero_shot_ood_benchmark_only"
+    },
+    "ipip_50_key": {
+      "source": "https://ipip.ori.org/newBigFive5broadKey.htm",
+      "license": "public_domain",
+      "config_file": "configs/ipip_50_verified_key.json",
+      "status": "VERIFIED_OFFICIAL_IPIP_ORI_ORG"
+    }
+  }
+}

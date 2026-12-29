@@ -1,0 +1,8 @@
+candidate,oof_rmse,oof_mae,oof_r2,fractional_ce,weights
+ridge_stacking_nested_cf,0.093382,0.073848,0.823076,0.604737,ridge_meta_alpha_1.0
+single_catboost,0.09344,0.073996,0.822854,0.604771,
+simple_average,0.094142,0.074487,0.820185,0.605024,equal
+slsqp_weighted_blend_nested_cf,0.094142,0.074487,0.820185,0.605024,"{""catboost"": 0.25, ""xgboost"": 0.25, ""lightgbm"": 0.25, ""extra_trees"": 0.25}"
+single_lightgbm,0.095177,0.075154,0.816206,0.605492,
+single_xgboost,0.095224,0.075227,0.816025,0.605566,
+single_extra_trees,0.098948,0.078225,0.801353,0.607167,

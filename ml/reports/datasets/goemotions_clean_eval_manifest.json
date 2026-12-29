@@ -1,0 +1,8 @@
+{
+  "train_rows": 43410,
+  "dev_rows_original": 5426,
+  "dev_rows_no_train_norm_overlap": 5311,
+  "test_rows_original": 5427,
+  "test_rows_no_train_or_dev_norm_overlap": 5312,
+  "note": "Original TSV splits untouched; use clean ID subsets when reporting zero-overlap evaluation."
+}

@@ -1,0 +1,10 @@
+dataset,doi_or_url,license,commercial_eligible,downloaded,records,unique_users,overlap_with_c13k,training_usage
+choices13k,https://github.com/jcpeterson/choices13k,unspecified,pending_verification,true,14568,crowdsourced_agg,self,PRIMARY_TRAIN_AND_HIST_TEST
+cpc18,https://doi.org/10.5281/zenodo.2571510,CC-BY-4.0,yes_with_attribution,true,694500,926,2_exact_sigs_excluded,EXTERNAL_ZERO_SHOT_OOD_BENCHMARK
+cpc15,https://doi.org/10.5281/zenodo.321652,CC-BY-4.0,yes_with_attribution,false,330000,in_lab,subset_of_cpc18,EXCLUDED_DUPLICATE
+ipip_50_key,https://ipip.ori.org/newBigFive5broadKey.htm,public_domain,yes,true,50,0,none,DETERMINISTIC_SCORING_CONFIG
+openpsychometrics_big5,https://openpsychometrics.org/_rawdata/,varies,unverified,false,0,0,none,REFERENCE_ONLY
+longmemeval,https://github.com/xiaowu0162/LongMemEval,check_repo,unverified,false,0,0,none,REFERENCE_ONLY
+bls_tus,https://www.bls.gov/tus/data.htm,public_gov,verify,false,0,0,none,REFERENCE_ONLY
+goemotions,https://github.com/google-research/google-research/tree/master/goemotions,check_repo,verify,false,0,0,none,REFERENCE_ONLY
+movielens_100k,https://grouplens.org/datasets/movielens/,research_only,no,false,100000,943,none,REFERENCE_ONLY_NO_COMMERCIAL

@@ -1,0 +1,31 @@
+column,category,eligible_before_decision,notes
+SubjID,identifier,false,Participant grouping key ONLY — never a numeric predictive feature
+Location,participant_metadata,true,Lab site (Rehovot / Technion); optional stratification/metadata
+Gender,participant_metadata,true,Participant demographic (verify fairness before using)
+Age,participant_metadata,true,Participant demographic (verify fairness before using)
+Set,identifier,false,Experimental wave ID (Sets 1-5 missing RT 100%; Sets 6-9 0% missing)
+Condition,available_before_decision,true,Presentation condition (ByProb / ByFB)
+GameID,identifier,false,Problem grouping key ONLY
+Ha,available_before_decision,true,Gamble A high outcome
+pHa,available_before_decision,true,Gamble A high outcome probability
+La,available_before_decision,true,Gamble A low outcome
+LotShapeA,available_before_decision,true,Gamble A lottery shape
+LotNumA,available_before_decision,true,Gamble A lottery outcome count
+Hb,available_before_decision,true,Gamble B expected lottery outcome
+pHb,available_before_decision,true,Gamble B lottery probability
+Lb,available_before_decision,true,Gamble B alternative outcome
+LotShapeB,available_before_decision,true,Gamble B lottery shape
+LotNumB,available_before_decision,true,Gamble B lottery outcome count
+Amb,available_before_decision,true,Ambiguity indicator (1 = B probs undisclosed to participant)
+Corr,available_before_decision,true,Payoff correlation condition
+Order,historical_information,true,Game order played by participant (1..30)
+Trial,historical_information,true,Trial index within game (1..25)
+Button,post_decision_information,false,EXCLUDE: physical button pressed on current trial
+B,current_decision_target,false,TARGET: 1 if participant chose Gamble B else 0
+Payoff,post_decision_information,false,EXCLUDE: realized current-trial payoff (only lag allowed!)
+Forgone,post_decision_information,false,EXCLUDE: forgone current-trial payoff (only lag allowed!)
+RT,post_decision_information,false,EXCLUDE: current-trial response time (AND 48.16% structurally missing)
+Apay,post_decision_information,false,EXCLUDE: realized current-trial Gamble A payoff
+Bpay,post_decision_information,false,EXCLUDE: realized current-trial Gamble B payoff
+Feedback,available_before_decision,true,Feedback block indicator (0 in block 1; 1 in blocks 2..5)
+block,available_before_decision,true,Block number (1..5)

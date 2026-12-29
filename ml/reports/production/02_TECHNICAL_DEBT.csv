@@ -1,0 +1,15 @@
+id,category,severity,file,symbol,finding,status,justification
+TD-01,type_safety,HIGH,src/training/train.py,run_model_comparison,F821 undefined Path in annotation breaks get_type_hints(),FIXED,Added from pathlib import Path
+TD-02,exception_handling,MEDIUM,src/recovery/process_lock.py,ProcessLock.acquire,B904 missing exception chaining in except FileExistsError,FIXED,Added raise ... from None
+TD-03,dead_code,LOW,src/explainability/explain.py,generate_explanations,F841 unused local shap_summary,FIXED,Removed dead assignment
+TD-04,import_hygiene,LOW,training/cpc18_pipeline.py,module,8 unused imports + 2 unused locals + 4 E731 lambdas,FIXED,Zero behavior or checkpoint change
+TD-05,closure_style,MEDIUM,src/db/persistent_engine.py,_build_personal_objective,B023 inner obj() captured loop vars in _refit_and_persist,FIXED,Extracted pure _build_personal_objective() helper; ruff B023 clean + math/gradient test passed
+TD-06,closure_style,LOW,run_phase2.py,stage_optimize,B023 loop var refs in historical Phase 2 script,DEFERRED_FOR_COMPATIBILITY,Historical reproducibility script kept frozen
+TD-07,complexity,HIGH,training/cpc18_pipeline.py,stage_finalize_and_eval_test,338 lines / CC=38; module 1461 lines,DEFERRED_FOR_COMPATIBILITY,Do not split while Issue 08 paused run awaits resume
+TD-08,complexity,HIGH,api/main.py,create_app,351 lines / CC=43,DEFERRED_FOR_COMPATIBILITY,Consider router split in dedicated API modularization issue
+TD-09,complexity,HIGH,src/data/validate.py,validate_choices13k,207 lines / CC=50,DEFERRED_FOR_COMPATIBILITY,Verified Phase 1 validation logic; refactor with dedicated test expansion
+TD-10,duplication,MEDIUM,src/models/personalized_choice.py,PersonalizedChoiceModel,Legacy v1 coexists with personalized_choice_v2.py,DEFERRED_FOR_COMPATIBILITY,Retained as wrapper for adaptive_learning.py and legacy tests
+TD-11,duplication,LOW,training/train_personalized.py,module,Thin wrapper delegating to root train_personalized.py,ACCEPTED,Preserves Fix 01 root CLI and Issue 07 training/ namespace
+TD-12,framework_false_pos,INFO,api/main.py,Depends defaults,12 B008 Ruff warnings from FastAPI Depends(),ACCEPTED,Standard FastAPI DI pattern
+TD-13,path_hygiene,INFO,repository,write_file calls,Prior %20 dir came from URL-encoded tool argument not code,VERIFIED_CLEAN,0 occurrences in 104 Python files; regression tested
+TD-14,dependency_hygiene,LOW,ml/requirements.txt,dev tooling,Dev tools kept separate in requirements-dev.txt,FIXED,Zero runtime dependency changes

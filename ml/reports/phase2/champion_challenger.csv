@@ -1,0 +1,4 @@
+model,hist_test_rmse,hist_test_mae,hist_test_r2,pearson_r,spearman_r,delta_rmse_vs_v1
+v1_catboost_champion,0.094562,0.074819,0.816869,0.903824,0.896814,0.0
+v2_catboost_single,0.094011,0.074274,0.819,0.905008,0.897875,-0.000552
+v2_ensemble_candidate,0.094377,0.074594,0.817587,0.904251,0.896972,-0.000186

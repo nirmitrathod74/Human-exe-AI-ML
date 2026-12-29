@@ -1,0 +1,19 @@
+{
+  "generated_at_utc": "2026-12-28T15:07:23.079398+00:00",
+  "models": {
+    "risk_choice_aggregate_v1": "TRAINED_AND_VERIFIED",
+    "risk_choice_aggregate_v2_catboost": "TRAINED_AND_VERIFIED",
+    "ipip_50_personality_scoring": "IMPLEMENTED_AND_TESTED",
+    "behavioural_anomaly_robust_z": "IMPLEMENTED_AND_TESTED",
+    "personalized_choice_engine_v2": "AWAITING_REAL_DATA",
+    "memory_ranking": "AWAITING_REAL_DATA",
+    "task_completion": "AWAITING_REAL_DATA",
+    "goal_achievement": "AWAITING_REAL_DATA",
+    "productivity": "AWAITING_REAL_DATA",
+    "recommendation_ranking": "AWAITING_REAL_DATA",
+    "decision_satisfaction": "AWAITING_REAL_DATA",
+    "regret_prediction": "AWAITING_REAL_DATA",
+    "next_action_prediction": "AWAITING_REAL_DATA",
+    "risk_choice_aggregate_v3_slsqp_ensemble": "TRAINED_AND_VERIFIED"
+  }
+}

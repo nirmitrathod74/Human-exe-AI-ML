@@ -1,0 +1,17 @@
+scenario,severity,detection_mechanism,recovery_behaviour,data_preserved,supported
+Corrupted JSON manifest/sidecar,High,load_json_verified JSONDecodeError/UnicodeDecodeError,Raises RecoveryIntegrityError; rejects reuse; falls back to recompute,Yes (.bak preserved),YES
+Truncated or empty file write,High,tmp stat size + reload validator before os.replace,Deletes temp file; leaves prior valid destination intact,Yes,YES
+Checksum mismatch on prediction array,High,sha256_file vs sidecar meta.json,Rejects checkpoint reuse; triggers stage recompute,Yes,YES
+Changed raw dataset or partition manifest,Critical,validate_cache_readonly SHA-256 check,Invalidates cache; rebuilds before training,Yes (old artifacts untouched),YES
+Changed feature schema or config,High,Sidecar schema_checksum/config_checksum check,Rejects stale prediction array reuse,Yes,YES
+Duplicate concurrent run,High,ProcessLock O_CREAT|O_EXCL + PID create_time check,Raises ProcessLockError; blocks second process,Yes,YES
+Stale lock from crashed process,Medium,psutil.pid_exists == False,Safely removes dead lock and acquires,Yes,YES
+PID reused by unrelated OS process,High,psutil.Process.create_time mismatch (>1.0s),Treats lock as stale; safely reclaims,Yes,YES
+Insufficient disk space,High,check_disk_space before pipeline start,Fails fast with remediation message,Yes,YES
+Low available RAM,High,check_ram before pipeline start,Fails fast with remediation message,Yes,YES
+SQLite locked or corrupted,High,inspect_optuna_sqlite_readonly PRAGMA integrity_check,Fails closed with actionable message,Yes (read-only),YES
+Graceful pause requested,Low,pause.requested checked between Optuna trials,Stops before next trial; releases lock; logs PAUSED_SAFELY,Yes,YES
+Optuna failed or pruned trial,Medium,Count COMPLETE trials only + max_extra_attempts cap,Continues until target COMPLETE count or cap reached,Yes,YES
+Accidental re-run of sealed final test,Critical,SealedTestReceipt config+dataset+metrics SHA-256,Skips test re-evaluation; reuses verified TEST_METRICS.json,Yes,YES
+Mid-trial internal GBDT state loss,Medium,Optuna RUNNING trial state after hard kill,Cannot restore mid-tree state; marks FAIL and restarts trial fresh,Completed trials preserved,PARTIAL (trial restarts)
+Power loss during unbuffered write,High,fsync + atomic os.replace + .bak copy,Prior checkpoint remains valid after reboot,Yes,YES

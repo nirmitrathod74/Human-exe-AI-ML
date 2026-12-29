@@ -1,0 +1,26 @@
+# HUMAN.EXE ML Completion Checklist
+
+- [x] Existing v1 artifacts preserved (`ml/backups/v1/`, SHA-256 verified)
+- [x] Existing evaluation metrics independently verified (`CV RMSE 0.09448`, `Test RMSE 0.09456`)
+- [x] No accidental target leakage (`bRate`, `bRate_std`, `Problem`, `csv_row_index`, `n` excluded)
+- [x] Original holdout integrity maintained (`0` group overlap, `0` problem overlap, `0` prob sum dev > `1e-6`)
+- [x] Training pipeline executed (Phase 2 v2 end-to-end)
+- [x] Additional feature groups evaluated (`F0 -> F4` monotonic CatBoost ablation)
+- [x] Hyperparameter optimization executed (CatBoost CPU, XGBoost CUDA, LightGBM CPU — 63 total v2 trials)
+- [x] Best model selected using valid development data (`catboost_v2` `0.09344` OOF; `ridge_stacking_nested_cf` `0.09338` OOF)
+- [x] Ensemble & calibration evaluated using outer cross-fitting
+- [x] Saved model reloaded successfully and numerically verified
+- [x] Training/inference feature parity verified
+- [x] Personalized model update bugs corrected (idempotency, superseding corrections, rollback active evidence, decoupled `active_version`, pure predict)
+- [x] Duplicate decisions prevented (`409` API + DB unique constraint)
+- [x] Decision corrections supersede prior records properly
+- [x] Rollbacks remain consistent (parameters + active evidence set)
+- [x] Personal data persistence implemented (`SQLAlchemy` 12-table ORM + repository; tested on SQLite; live PostgreSQL pending credentials)
+- [x] Consent enforced independently (4 flags)
+- [x] User ownership enforced via fail-closed injectable auth dependency (`401` without auth)
+- [x] Personality scoring verified (v2 `0-100` normalization, non-invention policy; full IPIP-50 key flagged pending verification)
+- [x] Automated tests executed (**28 passed, 0 failed**)
+- [x] ML API functionality tested (all v1 + v2 routes)
+- [x] Inference latency measured (cold load, warm single P50/P95/P99, batches 1/10/100/1000)
+- [x] No unrelated code modified; no frontend changes; no game integration; no AI Agents; no GitHub push
+- [x] All remaining blockers explicitly documented in `reports/phase2/REMAINING_BLOCKERS.md`

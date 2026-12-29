@@ -1,0 +1,8 @@
+scaler,model,oof_rmse,oof_mae,oof_r2,duration_sec
+quantile_normal,Ridge(alpha=10),0.10758,0.085503,0.765186,1.81
+yeo_johnson,Ridge(alpha=10),0.109499,0.087148,0.756735,15.86
+standard,Ridge(alpha=10),0.109839,0.087274,0.755219,0.82
+robust,Ridge(alpha=10),0.109857,0.087344,0.755138,0.98
+none,Ridge(alpha=10),0.109871,0.087301,0.755077,1.81
+maxabs,Ridge(alpha=10),0.110209,0.087633,0.753568,0.83
+minmax,Ridge(alpha=10),0.111232,0.088392,0.748969,0.89

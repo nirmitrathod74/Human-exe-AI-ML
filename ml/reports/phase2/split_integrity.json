@@ -1,0 +1,12 @@
+{
+  "verified_at_utc": "2026-12-28T13:05:24.622079+00:00",
+  "total_rows": 14568,
+  "train_rows": 11666,
+  "test_rows": 2902,
+  "train_test_group_overlap": 0,
+  "train_test_problem_overlap": 0,
+  "prob_sum_dev_gt_1e6": 0,
+  "prob_sum_dev_gt_1e3": 0,
+  "all_checks_clean": true,
+  "note": "Original holdout test set is preserved strictly as a historical benchmark (never used for tuning)."
+}

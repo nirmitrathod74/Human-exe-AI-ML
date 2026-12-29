@@ -1,0 +1,6 @@
+model_name,oof_rmse,n_trials_complete,n_trials_pruned,device
+ensemble_v2_nested_cf,0.093382,0,0,cpu+cuda
+catboost_v2,0.09344,10,3,cpu
+lightgbm_v2,0.095177,14,11,cpu
+xgboost_v2,0.095224,15,10,cuda
+extra_trees_v2,0.098948,0,0,cpu

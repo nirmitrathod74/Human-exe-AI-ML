@@ -1,0 +1,10 @@
+test_name,backend,mocked_optimizer,result,notes
+test_td05_pure_objective_math_and_gradient_equivalence,none (pure math),N/A,PASSED,Loss matches exact formula; grad matches central FD (1e-7)
+test_redaction_and_pool_settings_on_database_manager,sqlite memory,N/A,PASSED,repr() omits URL and credentials
+test_alembic_schema_parity_on_disposable_postgresql,REAL PostgreSQL 18.4,N/A,PASSED,12/12 tables + columns + nullability + alembic_version match
+test_full_real_postgresql_lifecycle_isolation_and_restart,REAL PostgreSQL 18.4,YES,PASSED,Auth 401/403/404 + dup 409 + restart persistence + consent withdrawal + deletion
+test_real_postgresql_rollback_and_pool_exhaustion,REAL PostgreSQL 18.4,N/A,PASSED,Exception rollback leaves 0 rows; pool exhaustion raises TimeoutError
+test_real_postgresql_concurrent_submissions,REAL PostgreSQL 18.4,YES,PASSED,4-thread concurrent submissions consistent with HTTP 200/409
+test_api_security.py (5 tests),SQLite temp,YES,PASSED,All Issue 03 security invariants green
+test_postgres_api_integration.py (8 tests),SQLite temp,YES,PASSED,All non-live DB lifecycle invariants green
+test_live_postgresql_connectivity_and_health,dev PostgreSQL,N/A,DESELECTED_IN_BATCH,Read-only SELECT 1 verified separately via DatabaseManager

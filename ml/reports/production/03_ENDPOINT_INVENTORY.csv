@@ -1,0 +1,17 @@
+method,route,classification,auth_required,authorization,input_schema,db_ops,sensitive_data,consent_required,rate_limit_tier,error_codes
+GET,/health,PUBLIC,No,None,None,health_check only,None,No,exempt (liveness),200
+GET,/v1/models,PUBLIC,No,None,None,health_check only,None,No,public (120/min),200
+GET,/v1/models/risk-choice/metadata,PUBLIC,No,None,None,None,None (minimized keys),No,public (120/min),"200,503"
+POST,/v1/predict/risk-choice,PUBLIC,No,None,RiskChoiceRequest (strict 1e-6),None,None,No,public (120/min),"200,413,422,429,503"
+POST,/v1/profile/personality,PUBLIC,No,None,PersonalityProfileRequest (int 1..5),None,Questionnaire answers (stateless),No,public (120/min),"200,413,422,429,503"
+POST,/v1/predict/personalized-choice,USER_OWNED,Yes,uid==req.pseudonymous_user_id,PersonalizedChoiceRequest (12D [0..1]),read prefs+model+decisions,Behavioural prefs,No (read-only pred),user (60/min),"200,401,403,413,422,429,503"
+PUT,/v1/profile/preferences,USER_OWNED,Yes,scoped to auth uid,PreferencesUpdateRequest (12D [-1..1]),write user_preferences,Stated preferences,profile_storage,user (60/min),"200,401,413,422,429,503"
+GET,/v1/consent,USER_OWNED,Yes,scoped to auth uid,None,read consent_records,Consent state,No,user (60/min),"200,401,429,503"
+PUT,/v1/consent,USER_OWNED,Yes,scoped to auth uid,ConsentUpdateRequest,write consent_records,Consent state,Self-grant/revoke,user (60/min),"200,401,413,422,429,503"
+POST,/v1/decisions,USER_OWNED,Yes,scoped to auth uid,DecisionSubmitRequest (extra=forbid),write decision + opt. refit,Decision record,personal_training for refit,user (60/min),"200,401,409,413,422,429,503"
+PATCH,/v1/decisions/{decision_id},USER_OWNED,Yes,scoped to auth uid,DecisionCorrectRequest,update revision + opt. refit,Decision correction,personal_training for refit,user (60/min),"200,401,404,409,413,422,429,503"
+GET,/v1/decisions/history,USER_OWNED,Yes,scoped to auth uid,limit(1..100) offset(0..100k),read decisions,Decision history,No,user (60/min),"200,401,422,429,503"
+GET,/v1/models/personal/status,USER_OWNED,Yes,scoped to auth uid,None,read model metadata,Personal model status,No,user (60/min),"200,401,429,503"
+GET,/v1/models/personal/versions,USER_OWNED,Yes,scoped to auth uid,None,read model versions,Version history,No,user (60/min),"200,401,429,503"
+POST,/v1/models/personal/rollback,USER_OWNED,Yes,scoped to auth uid,RollbackRequest (int>=1),update active version,Model version ptr,No,user (60/min),"200,401,404,413,422,429,503"
+DELETE,/v1/models/personal/data,USER_OWNED,Yes,scoped to auth uid,None,delete all user rows,Personal data erasure,No (right to delete),user (60/min),"200,401,429,503"

@@ -1,0 +1,29 @@
+{
+  "checked_at_utc": "2026-12-28T16:09:03.153230+00:00",
+  "software_readiness": "IMPLEMENTED_AND_TESTED",
+  "data_readiness": "AWAITING_REAL_DATA",
+  "data_ready_bool": false,
+  "thresholds": {
+    "min_records": 20,
+    "min_users": 3
+  },
+  "validation_stats": {
+    "dataset_path": "C:\\Users\\NIrmit\\Desktop\\Human.exe AI ml\\ml\\data\\processed\\hbd1_approved_decisions.jsonl",
+    "file_exists": false,
+    "raw_rows": 0,
+    "excluded_invalid_schema": 0,
+    "excluded_invalid_timestamp": 0,
+    "excluded_no_shared_consent": 0,
+    "excluded_assisted": 0,
+    "excluded_skipped": 0,
+    "dedup_or_superseded": 0,
+    "eligible_records": 0,
+    "unique_users": 0,
+    "class_counts": {
+      "A": 0,
+      "B": 0
+    },
+    "feature_coverage_ratio": 0.0
+  },
+  "note": "Readiness is based strictly on validated eligible rows, unique users, class variation, and feature coverage (never file size)."
+}

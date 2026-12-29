@@ -1,0 +1,6 @@
+strategy,nested_oof_rmse,nested_oof_mae,nested_oof_r2,fractional_ce
+slsqp_weighted_nested,0.093349,0.073928,0.823199,0.604721
+ridge_stacking_nested,0.09337,0.073871,0.82312,0.604736
+single_catboost_v2,0.09344,0.073996,0.822854,0.604771
+elasticnet_stacking_nested,0.093485,0.073985,0.822684,0.604761
+simple_average_nested,0.093925,0.074298,0.821013,0.604943

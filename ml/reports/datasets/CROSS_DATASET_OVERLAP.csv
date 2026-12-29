@@ -1,0 +1,5 @@
+dataset_pair,ds1_unique_signatures,ds2_unique_signatures,exact_overlap,handling
+choices13k_vs_cpc18,12998,268,2,Excluded 2 overlapping signatures from CPC18 external OOD benchmark
+cpc15_vs_cpc18,150,270,high_subset,CPC15 excluded entirely because CPC18 is a superset
+choices13k_vs_goemotions,12998,54263,0,Completely unrelated modalities and targets; never joined
+choices13k_vs_hbd1_300,12998,300,0,Completely separate tasks; never joined

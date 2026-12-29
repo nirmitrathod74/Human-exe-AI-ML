@@ -1,0 +1,6 @@
+dataset,official_source,license,commercial_permission,approx_unique_problems,target_compatible,feature_compatible,protocol_compatible,overlap_risk_with_c13k,decision,reason
+choices13k,https://github.com/jcpeterson/choices13k,unspecified_in_repo,pending_verification,13006,true,true,true,self,PRIMARY_TRAINING_AND_HISTORICAL_TEST,Verified baseline dataset (14568 rows)
+cpc18,https://doi.org/10.5281/zenodo.2571510,CC-BY-4.0,yes_with_attribution,270,true,partial_requires_aggregation,partial_lab_vs_mturk,low,EXTERNAL_BENCHMARK_ONLY,Too small relative to Choices13K (+2%) and lab vs MTurk domain shift; ideal for future OOD benchmark
+cpc15,https://doi.org/10.5281/zenodo.321652,CC-BY-4.0,yes_with_attribution,150,true,partial_requires_aggregation,partial_lab_vs_mturk,low_high_with_cpc18,EXCLUDED_DUPLICATE_OF_CPC18,CPC18 training set contains CPC15 problems
+openpsychometrics_big5,https://openpsychometrics.org/_rawdata/,varies,unverified,0,false,false,false,none,REFERENCE_ONLY,No risky-choice decision labels
+ipip_big5,https://ipip.ori.org/,public_domain,yes,0,false,false,false,none,SCORING_REFERENCE_ONLY,Questionnaire instrument only

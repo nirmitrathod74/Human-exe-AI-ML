@@ -1,0 +1,12 @@
+dataset,classification,reason
+choices13k,TRAINING_COMPATIBLE,Primary aggregate risky-choice dataset (14568 rows); note commercial license still pending explicit author verification
+cpc18_aggregate_ood,EXTERNAL_EVALUATION_ONLY,CC-BY-4.0; 1160 non-overlapping LotNumA==1 conditions reserved strictly for zero-shot OOD benchmark
+cpc18_individual_trials,SEPARATE_MODEL_REQUIRED,CC-BY-4.0; 694500 individual choices (926 participants x 750 trials); do NOT merge directly into aggregate bRate model
+cpc15,INCOMPATIBLE,Superset exists in CPC18; downloading/merging would duplicate CPC18 problems
+goemotions,SEPARATE_MODEL_REQUIRED,Apache-2.0; 54263 text-emotion rows for separate optional text emotion model only
+ipip_50_key,TRAINING_COMPATIBLE,Public domain verified deterministic scoring config (not an ML training dataset)
+openpsychometrics_big5,LICENCE_RESTRICTED,CC-BY-NC-SA (non-commercial restriction); do NOT use for commercial product training
+movielens,LICENCE_RESTRICTED,Research-only licence; no commercial training permission
+longmemeval,REFERENCE_ONLY,MIT licence; memory evaluation benchmark reference only
+bls_tus,REFERENCE_ONLY,Activity taxonomy reference only
+hbd1_scenario_bank_300,AWAITING_PERMISSION,First-party unlabelled scenarios; requires human review and consented participant choices before training
