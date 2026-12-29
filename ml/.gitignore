@@ -5,6 +5,7 @@ __pycache__/
 *.py[cod]
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .ipynb_checkpoints/
 
 # Secrets & environment
@@ -14,28 +15,43 @@ __pycache__/
 *.key
 *.pem
 
-# Logs & databases
+# Logs, locks & databases
 *.log
+*.lock
 *.sqlite
 *.sqlite3
 *.db
+*.db-wal
+*.db-shm
+*.tmp
+*.bak
 logs/
 
-# Model & binary artifacts
+# Model, cache, checkpoint & binary artifacts
 *.joblib
 *.pkl
 *.pth
 *.cbm
 *.ubj
+*.parquet
+*.npy
+*.npz
 catboost_info/
 artifacts/
 backups/
 checkpoints/
 
-# Raw, interim, and processed datasets (never redistribute raw/restricted data)
+# Raw, interim, processed, and external datasets (never redistribute raw/restricted data)
 data/raw/
 data/processed/
 data/interim/
+data/external/
+
+# Experiment caches, Optuna studies & generated predictions (keep frozen F4 column schema)
+experiments/*
+!experiments/phase2/
+experiments/phase2/*
+!experiments/phase2/feature_level_columns.json
 
 # IDE & OS clutter
 .vscode/
