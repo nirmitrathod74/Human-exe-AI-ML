@@ -33,6 +33,7 @@ logs/
 *.pth
 *.cbm
 *.ubj
+*.safetensors
 *.parquet
 *.npy
 *.npz
