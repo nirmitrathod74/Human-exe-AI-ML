@@ -1,0 +1,48 @@
+{
+  "n": 104250,
+  "accuracy": 0.855693,
+  "balanced_accuracy": 0.857196,
+  "precision": 0.822016,
+  "recall": 0.89067,
+  "f1": 0.854967,
+  "roc_auc": 0.941034,
+  "pr_auc": 0.939774,
+  "log_loss": 0.30865,
+  "brier_score": 0.097085,
+  "ece": 0.006082,
+  "threshold": 0.4,
+  "macro_user_log_loss": 0.30865,
+  "macro_user_accuracy": 0.855693,
+  "macro_user_brier": 0.097085,
+  "n_users": 139,
+  "confusion_matrix": [
+    [
+      44864,
+      9601
+    ],
+    [
+      5443,
+      44342
+    ]
+  ],
+  "champion_model": "ensemble_slsqp_3",
+  "calibration": "none",
+  "metrics_at_threshold_0.5": {
+    "n": 104250,
+    "accuracy": 0.861132,
+    "balanced_accuracy": 0.860397,
+    "precision": 0.862267,
+    "recall": 0.844029,
+    "f1": 0.853051,
+    "roc_auc": 0.941034,
+    "pr_auc": 0.939774,
+    "log_loss": 0.30865,
+    "brier_score": 0.097085,
+    "ece": 0.006082,
+    "threshold": 0.5,
+    "macro_user_log_loss": 0.30865,
+    "macro_user_accuracy": 0.861132,
+    "macro_user_brier": 0.097085,
+    "n_users": 139
+  }
+}

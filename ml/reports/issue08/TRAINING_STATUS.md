@@ -28,3 +28,42 @@
 | 2026-12-28T17:01:20+00:00 | `optuna` | **START** | selected feature_set=extended110 (110 cols; core=0.35102, ext=0.34843) |
 | 2026-12-28T17:18:00+00:00 | `optuna_lgb` | **COMPLETED** | trials=20 best_cv_macro_ll=0.32764 |
 | 2026-12-28T17:28:53+00:00 | `optuna_xgb` | **PAUSED_SAFELY** | lgb=20/20 complete (0.32764), xgb=8/15 complete (0.32805), 1 interrupted trial marked FAIL; DB integrity=ok |
+| 2026-12-29T12:25:39+00:00 | `pipeline` | **START** | threads=12, ram_avail=5.15GB |
+| 2026-12-29T12:25:39+00:00 | `prepare_cache` | **SKIPPED_VERIFIED_CACHE** | rows=694500, sha_ok=True |
+| 2026-12-29T12:25:39+00:00 | `baselines` | **SKIPPED_VERIFIED** | best=b5a_smoothed_hist_game_a1b1 |
+| 2026-12-29T12:25:39+00:00 | `screen_and_ablate` | **SKIPPED_VERIFIED** | reusing validated screening & ablation checkpoints |
+| 2026-12-29T12:25:39+00:00 | `optuna` | **START** | selected feature_set=extended110 (110 cols; core=0.35102, ext=0.34843) |
+| 2026-12-29T12:25:40+00:00 | `optuna_lgb` | **COMPLETED** | trials=20 best_cv_macro_ll=0.32764 |
+| 2026-12-29T12:26:53+00:00 | `cpc18_xgb_extended110` | **TRIAL_DONE** | complete=9/15 rem=6 best=0.328051 last=72.8s med=72.8s study_eta=7.3m |
+| 2026-12-29T12:28:01+00:00 | `cpc18_xgb_extended110` | **TRIAL_DONE** | complete=10/15 rem=5 best=0.328051 last=68.9s med=72.8s study_eta=6.1m |
+| 2026-12-29T12:29:49+00:00 | `cpc18_xgb_extended110` | **TRIAL_DONE** | complete=11/15 rem=4 best=0.327639 last=107.7s med=72.8s study_eta=4.9m |
+| 2026-12-29T12:32:12+00:00 | `cpc18_xgb_extended110` | **TRIAL_DONE** | complete=12/15 rem=3 best=0.327639 last=142.3s med=76.7s study_eta=3.8m |
+| 2026-12-29T12:32:12+00:00 | `cpc18_xgb_extended110` | **PAUSED_SAFELY** | pause flag detected; completed=12/15 |
+| 2026-12-29T12:32:12+00:00 | `pipeline` | **PAUSED_SAFELY** | interrupted cleanly at safe boundary; lock released |
+| 2026-12-29T12:34:05+00:00 | `pipeline` | **START** | threads=12, ram_avail=6.25GB |
+| 2026-12-29T12:34:05+00:00 | `prepare_cache` | **SKIPPED_VERIFIED_CACHE** | rows=694500, sha_ok=True |
+| 2026-12-29T12:34:05+00:00 | `baselines` | **SKIPPED_VERIFIED** | best=b5a_smoothed_hist_game_a1b1 |
+| 2026-12-29T12:34:05+00:00 | `screen_and_ablate` | **SKIPPED_VERIFIED** | reusing validated screening & ablation checkpoints |
+| 2026-12-29T12:34:05+00:00 | `optuna` | **START** | selected feature_set=extended110 (110 cols; core=0.35102, ext=0.34843) |
+| 2026-12-29T12:34:05+00:00 | `optuna_lgb` | **COMPLETED** | trials=20 best_cv_macro_ll=0.32764 |
+| 2026-12-29T12:34:49+00:00 | `cpc18_xgb_gpu_extended110` | **TRIAL_DONE** | complete=1/3 rem=2 best=0.328839 last=43.6s med=43.5s study_eta=1.5m |
+| 2026-12-29T12:35:40+00:00 | `cpc18_xgb_gpu_extended110` | **TRIAL_DONE** | complete=2/3 rem=1 best=0.328839 last=51.4s med=51.3s study_eta=0.9m |
+| 2026-12-29T12:36:34+00:00 | `cpc18_xgb_gpu_extended110` | **TRIAL_DONE** | complete=3/3 rem=0 best=0.328839 last=53.4s med=51.3s study_eta=0.0m |
+| 2026-12-29T12:36:34+00:00 | `optuna_xgb` | **COMPLETED** | cpu_done=12 gpu_done=3 total_complete=15 best_cv_macro_ll=0.32764 origin=cpu |
+| 2026-12-29T12:37:29+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=1/10 rem=9 best=0.328355 last=55.1s med=55.0s study_eta=8.3m |
+| 2026-12-29T12:38:04+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=2/10 rem=8 best=0.328355 last=35.1s med=55.0s study_eta=7.3m |
+| 2026-12-29T12:38:39+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=3/10 rem=7 best=0.328355 last=34.5s med=35.1s study_eta=4.1m |
+| 2026-12-29T12:39:08+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=4/10 rem=6 best=0.328355 last=29.6s med=35.1s study_eta=3.5m |
+| 2026-12-29T12:39:44+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=5/10 rem=5 best=0.328355 last=35.7s med=35.1s study_eta=2.9m |
+| 2026-12-29T12:40:12+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=6/10 rem=4 best=0.328355 last=27.6s med=35.1s study_eta=2.3m |
+| 2026-12-29T12:40:47+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=7/10 rem=3 best=0.327811 last=35.6s med=35.1s study_eta=1.8m |
+| 2026-12-29T12:41:14+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=8/10 rem=2 best=0.327811 last=26.7s med=35.1s study_eta=1.2m |
+| 2026-12-29T12:42:04+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=9/10 rem=1 best=0.327811 last=49.8s med=35.1s study_eta=0.6m |
+| 2026-12-29T12:42:35+00:00 | `cpc18_cb_gpu_extended110` | **TRIAL_DONE** | complete=10/10 rem=0 best=0.327811 last=31.7s med=35.1s study_eta=0.0m |
+| 2026-12-29T12:42:35+00:00 | `optuna_cb` | **COMPLETED** | trials=10 best_cv_macro_ll=0.32781 device=GPU |
+| 2026-12-29T12:46:59+00:00 | `champion_select` | **FROZEN_ON_VAL** | champion=ensemble_slsqp_3 val_macro_ll=0.345758 |
+| 2026-12-29T12:47:17+00:00 | `champion_select` | **FROZEN_ON_VAL** | champion=ensemble_slsqp_3 val_macro_ll=0.345758 |
+| 2026-12-29T12:47:20+00:00 | `final_test` | **UNSEALING_ONCE** | evaluating frozen ensemble_slsqp_3 (cal=none, thr=0.4) on sealed test split |
+| 2026-12-29T12:47:32+00:00 | `champion_select` | **FROZEN_ON_VAL** | champion=ensemble_slsqp_3 val_macro_ll=0.345758 |
+| 2026-12-29T12:47:35+00:00 | `final_test` | **UNSEALING_ONCE** | evaluating frozen ensemble_slsqp_3 (cal=none, thr=0.4) on sealed test split |
+| 2026-12-29T12:47:51+00:00 | `final_test` | **COMPLETED** | test_acc=0.8557, test_macro_ll=0.30865, auc=0.9410, size=8.684MB |

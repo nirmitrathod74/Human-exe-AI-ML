@@ -1,0 +1,28 @@
+{
+  "distilbert": {
+    "model_name": "distilbert/distilbert-base-uncased",
+    "n_train": 43410,
+    "p50": 19,
+    "p95": 34,
+    "p99": 38,
+    "max": 316,
+    "trunc_pct_at_48": 0.025,
+    "trunc_pct_at_64": 0.007,
+    "trunc_pct_at_80": 0.007,
+    "trunc_pct_at_96": 0.005,
+    "trunc_pct_at_128": 0.002
+  },
+  "roberta": {
+    "model_name": "FacebookAI/roberta-base",
+    "n_train": 43410,
+    "p50": 18,
+    "p95": 33,
+    "p99": 37,
+    "max": 1437,
+    "trunc_pct_at_48": 0.06,
+    "trunc_pct_at_64": 0.023,
+    "trunc_pct_at_80": 0.014,
+    "trunc_pct_at_96": 0.012,
+    "trunc_pct_at_128": 0.009
+  }
+}

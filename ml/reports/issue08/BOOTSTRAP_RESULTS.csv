@@ -1,0 +1,5 @@
+n_users,n_boot,macro_ll_ref,macro_ll_cand,delta_macro_ll,ll_ci_95_low,ll_ci_95_high,delta_macro_brier,brier_ci_95_low,brier_ci_95_high,emp_freq_cand_better,interpretation,comparison
+139,2000,0.441941,0.30865,-0.13329,-0.141667,-0.124974,-0.037875,-0.041365,-0.034805,1.0,CANDIDATE_BETTER,test: champion vs prev_choice_p80
+139,2000,0.407819,0.30865,-0.099169,-0.105145,-0.092792,-0.033334,-0.035455,-0.031109,1.0,CANDIDATE_BETTER,test: champion vs smoothed_game
+139,2000,0.538821,0.30865,-0.230171,-0.250166,-0.209435,-0.087231,-0.094776,-0.079672,1.0,CANDIDATE_BETTER,test: champion vs context_only
+139,2000,0.32729,0.30865,-0.01864,-0.020168,-0.017038,-0.006082,-0.006666,-0.005478,1.0,CANDIDATE_BETTER,test: champion vs history_only

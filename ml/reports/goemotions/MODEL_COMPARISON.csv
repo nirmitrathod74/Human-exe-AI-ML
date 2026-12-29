@@ -1,0 +1,13 @@
+model,family,dev_micro_f1,dev_macro_f1,dev_ap_macro,train_sec
+tfidf_wordchar_calibrated_svc,TFIDF_LinearSVC,0.560376,0.500639,0.454168,7.66
+tfidf_wordchar_ovr_lr_C2.0,TFIDF_WordChar_LogReg,0.553885,0.485702,0.45171,6.38
+tfidf_word_ovr_lr_C1.0_bal,TFIDF_LogReg,0.541642,0.482066,0.419572,1.89
+tfidf_wordchar_ovr_lr_C4.0,TFIDF_WordChar_LogReg,0.545381,0.47369,0.440052,7.35
+tfidf_word_ovr_lr_C4.0,TFIDF_LogReg,0.542105,0.456991,0.422987,2.54
+tfidf_word_ovr_lr_C2.0,TFIDF_LogReg,0.547887,0.448144,0.419756,2.17
+tfidf_word_ovr_lr_C1.0,TFIDF_LogReg,0.548915,0.420996,0.415286,1.87
+tfidf_word_ovr_lr_C0.5,TFIDF_LogReg,0.541019,0.381101,0.403173,2.91
+freq_prior_baseline,Baseline,0.0,0.0,0.042049,0.09
+distilbert_unweighted,DistilBERT,0.596687,0.471458,0.488425,342.04
+distilbert_posweight,DistilBERT_PW,0.605874,0.519782,0.522624,341.4
+roberta_base,RoBERTa,0.603254,0.480978,0.485327,669.81

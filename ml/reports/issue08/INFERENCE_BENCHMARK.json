@@ -1,0 +1,8 @@
+{
+  "model_size_mb": 8.684,
+  "single_row_p50_ms": 7.331,
+  "single_row_p95_ms": 8.321,
+  "single_row_p99_ms": 8.649,
+  "batch_104250_ms": 1339.04,
+  "batch_rows_per_sec": 77854
+}

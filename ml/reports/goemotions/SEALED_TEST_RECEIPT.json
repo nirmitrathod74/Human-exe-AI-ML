@@ -1,0 +1,6 @@
+{
+  "completed_at_utc": "2026-12-29T13:28:17+00:00",
+  "champion_tag": "distilbert_posweight",
+  "test_rows_clean": 5311,
+  "sealed_eval_count": 1
+}
