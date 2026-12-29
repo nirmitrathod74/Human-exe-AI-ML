@@ -63,10 +63,10 @@ def dry_run(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
 
 
 def run_training(config_path: str = DEFAULT_CONFIG, resume: bool = False) -> dict[str, Any]:
-    raise RuntimeError(
-        "GoEmotions training is blocked pending explicit user authorization. "
-        "Run with --check-readiness or --dry-run only."
-    )
+    """Run the authorized GoEmotions multi-label training pipeline (baselines + DistilBERT + optional RoBERTa)."""
+    from training.goemotions_pipeline import run_full_goemotions
+
+    return run_full_goemotions(include_roberta=True)
 
 
 def evaluate(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
