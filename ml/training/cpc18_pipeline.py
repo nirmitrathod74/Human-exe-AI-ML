@@ -1568,18 +1568,56 @@ def run_full_pipeline(force: bool = False) -> dict[str, Any]:
     with lock:
         cm = CheckpointManager(EXP_DIR)
         cm.clear_pause_request()
+        mf = cm.load_or_create_manifest(run_id="cpc18_issue08_v1")
+
+        def _mark(stages: tuple[str, ...], state: str) -> None:
+            for st in stages:
+                mf.set_stage(st, state)
+            cm.save_manifest(mf)
+
+        active_stages: tuple[str, ...] = ()
         _log_status("pipeline", "START", f"threads={SAFE_THREADS}, ram_avail={psutil.virtual_memory().available/1e9:.2f}GB")
         try:
+            active_stages = ("DATA_VALIDATION", "FEATURE_GENERATION", "CACHE_CREATION")
+            _mark(active_stages, "RUNNING")
             meta = stage_prepare_cache(force=force)
+            mf.dataset_checksum = meta.get("raw_sha256")
+            mf.partition_checksum = meta.get("partition_manifest_sha256")
+            _mark(active_stages, "COMPLETED")
+
+            active_stages = ("BASELINES",)
+            _mark(active_stages, "RUNNING")
             df_base = stage_baselines(meta, force=force)
+            _mark(active_stages, "COMPLETED")
+
+            active_stages = ("MODEL_SCREENING", "FEATURE_ABLATION")
+            _mark(active_stages, "RUNNING")
             df_screen, df_abl = stage_screen_and_ablate(meta, force=force)
+            _mark(active_stages, "COMPLETED")
+
+            active_stages = ("LIGHTGBM_TUNING", "XGBOOST_TUNING", "CATBOOST_TUNING", "FINAL_REFIT")
+            _mark(active_stages, "RUNNING")
             hp_bundle = stage_optuna_tune(meta, df_abl)
+            _mark(active_stages, "COMPLETED")
+
+            active_stages = ("ENSEMBLE_SELECTION", "CALIBRATION", "ARTIFACT_EXPORT", "REPORT_GENERATION")
+            _mark(active_stages, "RUNNING")
             final = stage_finalize_and_eval_test(meta, hp_bundle)
+            # Reload manifest so finalized sealed_test_receipt is preserved verbatim
+            mf = cm.load_or_create_manifest(run_id="cpc18_issue08_v1")
+            _mark(active_stages, "COMPLETED")
+
             total_sec = round(time.perf_counter() - t_total, 2)
             _log_status("pipeline", "COMPLETED", f"total_runtime_sec={total_sec}")
             return {"total_runtime_sec": total_sec, "final": final, "meta": meta, "baselines": df_base.to_dict(orient="records"), "ablation": df_abl.to_dict(orient="records")}
         except KeyboardInterrupt:
+            if active_stages:
+                _mark(active_stages, "INTERRUPTED")
             _log_status("pipeline", "PAUSED_SAFELY", "interrupted cleanly at safe boundary; lock released")
+            raise
+        except Exception:
+            if active_stages:
+                _mark(active_stages, "FAILED")
             raise
 
 

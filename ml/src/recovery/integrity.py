@@ -266,6 +266,29 @@ def inspect_optuna_sqlite_readonly(
             running = int(counts_raw.get("RUNNING", 0))
             waiting = int(counts_raw.get("WAITING", 0))
 
+            # Count unique parameter signatures across COMPLETE trials (distinguish duplicate re-samples)
+            unique_param_sigs: set[tuple[tuple[str, float], ...]] = set()
+            if completed > 0:
+                comp_ids = [
+                    r[0]
+                    for r in cur.execute(
+                        "SELECT trial_id FROM trials WHERE study_id=? AND state='COMPLETE'",
+                        (study_id,),
+                    ).fetchall()
+                ]
+                for tid in comp_ids:
+                    ps = tuple(
+                        sorted(
+                            cur.execute(
+                                "SELECT param_name, param_value FROM trial_params WHERE trial_id=?",
+                                (tid,),
+                            ).fetchall()
+                        )
+                    )
+                    unique_param_sigs.add(ps)
+            unique_completed = len(unique_param_sigs)
+            duplicate_completed = max(0, completed - unique_completed)
+
             best_val = None
             best_trial_num = None
             if completed > 0:
@@ -297,6 +320,8 @@ def inspect_optuna_sqlite_readonly(
                 "study_id": int(study_id),
                 "direction": direction,
                 "completed_trials": completed,
+                "unique_completed_trials": unique_completed,
+                "duplicate_completed_trials": duplicate_completed,
                 "failed_trials": failed,
                 "pruned_trials": pruned,
                 "running_trials": running,

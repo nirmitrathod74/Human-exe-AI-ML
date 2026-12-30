@@ -202,15 +202,165 @@ def test_21_and_22_real_issue08_state_readonly_and_unmodified() -> None:
     assert plan["sealed_test_labels_accessed"] is False
     assert plan["optuna_db_integrity_ok"] is True
     assert plan["cache_validation"]["valid"] is True
-    assert plan["remaining_trials"]["lgb"]["completed_trials"] == 20
-    assert plan["remaining_trials"]["lgb"]["remaining_successful_trials"] == 0
-    assert plan["remaining_trials"]["xgb"]["completed_trials"] == 8
-    assert plan["remaining_trials"]["xgb"]["failed_trials"] == 1
-    assert plan["remaining_trials"]["xgb"]["remaining_successful_trials"] == 7
-    assert plan["remaining_trials"]["cb"]["completed_trials"] == 0
-    assert plan["remaining_trials"]["cb"]["remaining_successful_trials"] == 10
+    assert plan["unexpected_studies"] == []
+
+    # Exact verified post-completion CPU + GPU trial breakdown
+    lgb = plan["remaining_trials"]["lgb"]
+    xgb = plan["remaining_trials"]["xgb"]
+    cb = plan["remaining_trials"]["cb"]
+    assert lgb["completed_trials"] == 20 and lgb["remaining_successful_trials"] == 0
+    assert lgb["unique_completed_trials"] == 20 and lgb["duplicate_completed_trials"] == 0
+
+    assert xgb["completed_trials"] == 15
+    assert xgb["cpu_completed_trials"] == 12
+    assert xgb["gpu_completed_trials"] == 3
+    assert xgb["failed_trials"] == 1
+    assert xgb["remaining_successful_trials"] == 0
+    # 2 duplicate param sets in CPU study (trials 9 & 10 matched 0 & 1) -> 13 unique configs
+    assert xgb["unique_completed_trials"] == 13 and xgb["duplicate_completed_trials"] == 2
+
+    assert cb["completed_trials"] == 10
+    assert cb["gpu_completed_trials"] == 10
+    assert cb["remaining_successful_trials"] == 0
+    assert cb["unique_completed_trials"] == 10 and cb["duplicate_completed_trials"] == 0
+
+    assert len(plan["completed_stages"]) == 15
+    assert len(plan["pending_downstream_stages"]) == 0
     assert len(plan["invalid_checkpoints"]) == 0
     assert len(plan["legacy_valid_arrays_without_sidecar"]) == 21
 
     # Existing Optuna SQLite DB MUST remain byte-for-byte identical
     assert sha256_file(db_path) == before_sha
+
+
+def _seed_optuna_study(
+    db_file: Path,
+    study_name: str,
+    *,
+    complete_vals: list[float] = (),
+    dup_last: int = 0,
+    failed: int = 0,
+    pruned: int = 0,
+    running: int = 0,
+) -> None:
+    storage = f"sqlite:///{db_file.as_posix()}"
+    st = optuna.create_study(study_name=study_name, storage=storage, load_if_exists=True, direction="minimize")
+    dist = {"x": optuna.distributions.FloatDistribution(0.0, 1.0)}
+    for i, val in enumerate(complete_vals):
+        t = optuna.trial.create_trial(params={"x": (i + 1) * 0.01}, distributions=dist, value=val, state=optuna.trial.TrialState.COMPLETE)
+        st.add_trial(t)
+    for _ in range(dup_last):
+        t = optuna.trial.create_trial(params={"x": 0.01}, distributions=dist, value=0.99, state=optuna.trial.TrialState.COMPLETE)
+        st.add_trial(t)
+    for _ in range(failed):
+        t = optuna.trial.create_trial(params={"x": 0.5}, distributions=dist, state=optuna.trial.TrialState.FAIL)
+        st.add_trial(t)
+    for _ in range(pruned):
+        t = optuna.trial.create_trial(params={"x": 0.6}, distributions=dist, state=optuna.trial.TrialState.PRUNED)
+        st.add_trial(t)
+    if running > 0:
+        conn = sqlite3.connect(str(db_file))
+        sid = conn.execute("SELECT study_id FROM studies WHERE study_name=?", (study_name,)).fetchone()[0]
+        max_num = conn.execute("SELECT COALESCE(MAX(number), -1) FROM trials WHERE study_id=?", (sid,)).fetchone()[0]
+        for k in range(running):
+            conn.execute(
+                "INSERT INTO trials (number, study_id, state) VALUES (?, ?, 'RUNNING')",
+                (max_num + 1 + k, sid),
+            )
+        conn.commit()
+        conn.close()
+
+
+def test_mixed_cpu_gpu_optuna_budget_and_edge_cases(tmp_path: Path) -> None:
+    # Helper to build isolated exp_dir with fake cache_meta (110 features -> tag 'extended110')
+    def _setup_exp(name: str) -> Path:
+        ed = tmp_path / name
+        (ed / "cache").mkdir(parents=True, exist_ok=True)
+        (ed / "checkpoints").mkdir(parents=True, exist_ok=True)
+        meta = {"raw_sha256": "deadbeef", "n_all_features": 110, "all_feature_cols": [f"f{i}" for i in range(110)]}
+        (ed / "cache" / "cache_meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        return ed
+
+    # 1. No previous training (missing DB)
+    ed0 = _setup_exp("none")
+    p0 = build_resume_plan(ML_ROOT, exp_dir=ed0, rep_dir=ed0, art_dir=ed0)
+    assert p0["remaining_trials"]["xgb"]["completed_trials"] == 0
+    assert p0["remaining_trials"]["xgb"]["remaining_successful_trials"] == 15
+
+    # 2. Exactly 8 CPU complete + 1 FAIL + 1 PRUNED + 1 stale RUNNING -> remaining == 7
+    ed8 = _setup_exp("cpu8")
+    _seed_optuna_study(ed8 / "optuna_cpc18.db", "cpc18_xgb_extended110", complete_vals=[0.4 - 0.005 * i for i in range(8)], failed=1, pruned=1, running=1)
+    p8 = build_resume_plan(ML_ROOT, exp_dir=ed8, rep_dir=ed8, art_dir=ed8)
+    x8 = p8["remaining_trials"]["xgb"]
+    assert x8["completed_trials"] == 8 and x8["cpu_completed_trials"] == 8 and x8["gpu_completed_trials"] == 0
+    assert x8["failed_trials"] == 1 and x8["pruned_trials"] == 1 and x8["running_trials"] == 1
+    assert x8["remaining_successful_trials"] == 7
+    assert x8["stage_state"] == "INTERRUPTED"
+
+    # 3. Exactly 12 CPU complete + 0 GPU -> remaining == 3
+    ed12 = _setup_exp("cpu12")
+    _seed_optuna_study(ed12 / "optuna_cpc18.db", "cpc18_xgb_extended110", complete_vals=[0.4 - 0.005 * i for i in range(12)])
+    p12 = build_resume_plan(ML_ROOT, exp_dir=ed12, rep_dir=ed12, art_dir=ed12)
+    assert p12["remaining_trials"]["xgb"]["completed_trials"] == 12
+    assert p12["remaining_trials"]["xgb"]["remaining_successful_trials"] == 3
+
+    # 4. Mixed 12 CPU (with 1 dup) + 3 GPU (duplicate trial numbers 0..2 across studies!) -> 15 total, 0 remaining!
+    ed_mix = _setup_exp("mixed")
+    db_mix = ed_mix / "optuna_cpc18.db"
+    _seed_optuna_study(db_mix, "cpc18_xgb_extended110", complete_vals=[0.35 - 0.002 * i for i in range(11)], dup_last=1, failed=1)
+    _seed_optuna_study(db_mix, "cpc18_xgb_gpu_extended110", complete_vals=[0.33, 0.32, 0.34])
+    _seed_optuna_study(db_mix, "cpc18_cb_gpu_extended110", complete_vals=[0.36 - 0.001 * i for i in range(10)])
+    # Unexpected incompatible feature-tag study MUST NOT be merged into extended110 budget!
+    _seed_optuna_study(db_mix, "cpc18_xgb_core93", complete_vals=[0.50, 0.51])
+    pm = build_resume_plan(ML_ROOT, exp_dir=ed_mix, rep_dir=ed_mix, art_dir=ed_mix)
+    xm = pm["remaining_trials"]["xgb"]
+    assert xm["cpu_completed_trials"] == 12 and xm["gpu_completed_trials"] == 3
+    assert xm["completed_trials"] == 15 and xm["remaining_successful_trials"] == 0
+    assert xm["unique_completed_trials"] == 14 and xm["duplicate_completed_trials"] == 1
+    assert xm["best_validation_metric"] == 0.32 and xm["best_study_name"] == "cpc18_xgb_gpu_extended110"
+    assert "cpc18_xgb_core93" in pm["unexpected_studies"]
+    assert pm["remaining_trials"]["cb"]["gpu_completed_trials"] == 10
+    assert pm["remaining_trials"]["cb"]["remaining_successful_trials"] == 0
+    assert pm["remaining_trials"]["lgb"]["study_name"] is None  # missing required study
+
+    # 5. Completed exceeding budget -> remaining clamped at 0
+    ed_over = _setup_exp("over")
+    _seed_optuna_study(ed_over / "optuna_cpc18.db", "cpc18_cb_gpu_extended110", complete_vals=[0.35] * 12)
+    po = build_resume_plan(ML_ROOT, exp_dir=ed_over, rep_dir=ed_over, art_dir=ed_over)
+    assert po["remaining_trials"]["cb"]["completed_trials"] == 12
+    assert po["remaining_trials"]["cb"]["remaining_successful_trials"] == 0
+
+
+def test_reconcile_manifest_idempotent_and_preserves_receipt_and_atomic_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cm = CheckpointManager(tmp_path)
+    metrics_file = tmp_path / "TEST_METRICS.json"
+    atomic_write_json(metrics_file, {"macro_user_log_loss": 0.31})
+    mf = cm.load_or_create_manifest("run_rec_idem")
+    cm.record_sealed_test_completed(mf, "cfg1", "ds1", metrics_file)
+    orig_receipt = dict(mf.sealed_test_receipt)
+
+    fake_plan = {
+        "cache_validation": {"valid": True, "raw_sha256_match": True, "schema_version": "cpc18_combined_v1.0.0"},
+        "stage_status": {s: "COMPLETED" for s in mf.stage_status},
+        "remaining_trials": {
+            "lgb": {"completed_trials": 20, "failed_trials": 0, "pruned_trials": 0, "remaining_successful_trials": 0, "best_validation_metric": 0.327},
+            "xgb": {"completed_trials": 15, "failed_trials": 1, "pruned_trials": 0, "remaining_successful_trials": 0, "best_validation_metric": 0.328},
+            "cb": {"completed_trials": 10, "failed_trials": 0, "pruned_trials": 0, "remaining_successful_trials": 0, "best_validation_metric": 0.329},
+        },
+    }
+    m1 = cm.reconcile_from_plan(fake_plan, run_id="run_rec_idem")
+    m2 = cm.reconcile_from_plan(fake_plan, run_id="run_rec_idem")
+    assert m1.stage_status == m2.stage_status
+    assert m2.sealed_test_receipt == orig_receipt
+    assert m2.last_successful_stage == "REPORT_GENERATION"
+
+    # Simulated atomic write failure preserves existing valid manifest on disk
+    before_bytes = cm.manifest_path.read_bytes()
+
+    def _boom_replace(src, dst):  # type: ignore[no-untyped-def]
+        raise OSError("Simulated write error")
+
+    monkeypatch.setattr("os.replace", _boom_replace)
+    with pytest.raises(OSError, match="Simulated write error"):
+        cm.reconcile_from_plan(fake_plan, run_id="run_rec_idem")
+    assert cm.manifest_path.read_bytes() == before_bytes

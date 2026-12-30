@@ -151,3 +151,61 @@ class CheckpointManager:
         manifest.sealed_test_receipt = asdict(receipt)
         manifest.set_stage("FINAL_TEST", "COMPLETED")
         self.save_manifest(manifest)
+
+    def reconcile_from_plan(
+        self,
+        plan: dict[str, Any],
+        *,
+        run_id: str = "cpc18_issue08_v1",
+    ) -> RecoveryManifest:
+        """Idempotently reconcile stage statuses & trial counts from verified read-only plan.
+
+        Preserves existing valid `sealed_test_receipt`, `created_at`, and never fabricates
+        timestamps, metrics, or checksums.
+        """
+        from src.recovery.process_lock import ProcessLock
+
+        lock = ProcessLock(self.exp_dir / "manifest.lock", run_id=f"reconcile:{run_id}")
+        with lock:
+            mf = self.load_or_create_manifest(run_id=run_id)
+            cache = plan.get("cache_validation", {})
+            if cache.get("valid"):
+                mf.dataset_checksum = mf.dataset_checksum or EXPECTED_RAW_SHA_IF_SET(cache)
+                mf.feature_schema_checksum = mf.feature_schema_checksum or cache.get("schema_version")
+
+            stage_map = plan.get("stage_status", {})
+            for stage_name, st_val in stage_map.items():
+                if stage_name == "FINAL_TEST" and mf.sealed_test_receipt.get("status") == "COMPLETED":
+                    # Never downgrade or alter a finalized sealed test receipt
+                    mf.stage_status["FINAL_TEST"] = "COMPLETED"
+                    continue
+                if st_val in ("COMPLETED", "INTERRUPTED", "PENDING", "FAILED", "SKIPPED", "INVALIDATED"):
+                    mf.stage_status[stage_name] = st_val
+                    if st_val == "COMPLETED":
+                        mf.last_successful_stage = stage_name
+
+            for fam_key, fp in plan.get("remaining_trials", {}).items():
+                mf.completed_trials[fam_key] = int(fp.get("completed_trials", 0))
+                mf.failed_trials[fam_key] = int(fp.get("failed_trials", 0))
+                mf.pruned_trials[fam_key] = int(fp.get("pruned_trials", 0))
+                mf.remaining_trials[fam_key] = int(fp.get("remaining_successful_trials", 0))
+                if fp.get("best_validation_metric") is not None:
+                    mf.best_validation_metric[fam_key] = fp["best_validation_metric"]
+
+            # Keep last_successful_stage aligned to canonical stage order when complete
+            from src.recovery.manifest import PIPELINE_STAGES
+
+            done_ordered = [s for s in PIPELINE_STAGES if mf.stage_status.get(s) == "COMPLETED"]
+            if done_ordered:
+                mf.last_successful_stage = done_ordered[-1]
+
+            self.save_manifest(mf)
+            return mf
+
+
+def EXPECTED_RAW_SHA_IF_SET(cache: dict[str, Any]) -> str | None:
+    if cache.get("raw_sha256_match"):
+        from src.recovery.resume_planner import EXPECTED_RAW_SHA256
+
+        return EXPECTED_RAW_SHA256
+    return None

@@ -178,41 +178,123 @@ def build_resume_plan(
         else:
             invalid_arrays.append({"name": name, "errors": chk["errors"]})
 
-    # Determine per-family Optuna trial remaining counts
-    family_plan: dict[str, dict[str, Any]] = {}
-    for fam_key, tgt in targets.items():
-        matched = None
-        for sname, sdata in db_check["studies"].items():
-            if fam_key in sname:
-                matched = (sname, sdata)
-                break
-        if matched is None:
-            family_plan[fam_key] = {
+    # Determine per-family Optuna trial remaining counts across ALL compatible CPU + GPU studies
+    def _aggregate_family_studies(
+        studies: dict[str, dict[str, Any]],
+        fam_key: str,
+        tgt: int,
+        *,
+        expected_feature_tag: str | None = None,
+    ) -> dict[str, Any]:
+        """Aggregate compatible studies for one algorithm family without double-counting.
+
+        Matches canonical patterns `<prefix>_<fam>_<tag>` and `<prefix>_<fam>_gpu_<tag>`
+        (plus legacy substring match when `expected_feature_tag` is None).
+        Only COMPLETE trials count toward `target_completed_trials`.
+        """
+        matched: list[tuple[str, dict[str, Any]]] = []
+        base_direction: str | None = None
+        unexpected: list[str] = []
+        for sname, sdata in studies.items():
+            tokens = sname.lower().split("_")
+            if fam_key not in tokens and fam_key not in sname.lower():
+                continue
+            if expected_feature_tag and expected_feature_tag.lower() not in sname.lower():
+                unexpected.append(sname)
+                continue
+            direction = sdata.get("direction")
+            if base_direction is None:
+                base_direction = direction
+            elif direction and direction != base_direction:
+                # Never merge incompatible optimization directions!
+                unexpected.append(sname)
+                continue
+            matched.append((sname, sdata))
+
+        if not matched:
+            return {
                 "study_name": None,
+                "studies": [],
                 "completed_trials": 0,
+                "cpu_completed_trials": 0,
+                "gpu_completed_trials": 0,
+                "unique_completed_trials": 0,
+                "duplicate_completed_trials": 0,
                 "failed_trials": 0,
                 "pruned_trials": 0,
+                "running_trials": 0,
                 "target_completed_trials": int(tgt),
                 "remaining_successful_trials": int(tgt),
                 "best_validation_metric": None,
+                "best_study_name": None,
+                "unexpected_studies": unexpected,
                 "stage_state": "PENDING",
             }
-        else:
-            sname, sd = matched
-            rem = max(0, int(tgt) - int(sd["completed_trials"]))
-            family_plan[fam_key] = {
-                "study_name": sname,
-                "completed_trials": int(sd["completed_trials"]),
-                "failed_trials": int(sd["failed_trials"]),
-                "pruned_trials": int(sd["pruned_trials"]),
-                "running_trials": int(sd["running_trials"]),
-                "target_completed_trials": int(tgt),
-                "remaining_successful_trials": rem,
-                "best_validation_metric": sd["best_validation_metric"],
-                "stage_state": "COMPLETED" if rem == 0 else "INTERRUPTED",
-            }
 
-    # Build stage statuses cleanly
+        cpu_done = 0
+        gpu_done = 0
+        unique_total = 0
+        dup_total = 0
+        failed_total = 0
+        pruned_total = 0
+        running_total = 0
+        best_val: float | None = None
+        best_study: str | None = None
+        minimize = (base_direction or "MINIMIZE") == "MINIMIZE"
+        study_names: list[str] = []
+        for sname, sd in matched:
+            study_names.append(sname)
+            comp = int(sd.get("completed_trials", 0))
+            if "_gpu_" in sname.lower() or sname.lower().endswith("_gpu"):
+                gpu_done += comp
+            else:
+                cpu_done += comp
+            unique_total += int(sd.get("unique_completed_trials", comp))
+            dup_total += int(sd.get("duplicate_completed_trials", 0))
+            failed_total += int(sd.get("failed_trials", 0))
+            pruned_total += int(sd.get("pruned_trials", 0))
+            running_total += int(sd.get("running_trials", 0))
+            sv = sd.get("best_validation_metric")
+            if sv is not None:
+                fsv = float(sv)
+                if best_val is None or (fsv < best_val if minimize else fsv > best_val):
+                    best_val = fsv
+                    best_study = sname
+
+        completed_total = cpu_done + gpu_done
+        rem = max(0, int(tgt) - completed_total)
+        state = "COMPLETED" if rem == 0 else "INTERRUPTED"
+        return {
+            "study_name": study_names[0] if len(study_names) == 1 else "+".join(study_names),
+            "studies": study_names,
+            "completed_trials": completed_total,
+            "cpu_completed_trials": cpu_done,
+            "gpu_completed_trials": gpu_done,
+            "unique_completed_trials": unique_total,
+            "duplicate_completed_trials": dup_total,
+            "failed_trials": failed_total,
+            "pruned_trials": pruned_total,
+            "running_trials": running_total,
+            "target_completed_trials": int(tgt),
+            "remaining_successful_trials": rem,
+            "best_validation_metric": round(best_val, 6) if best_val is not None else None,
+            "best_study_name": best_study,
+            "unexpected_studies": unexpected,
+            "stage_state": state,
+        }
+
+    # Determine active feature tag from cache_meta when available (prevents mixing incompatible schemas)
+    feature_tag = "extended110" if cache_check.get("n_all_features") == 110 else None
+    family_plan: dict[str, dict[str, Any]] = {
+        fam_key: _aggregate_family_studies(
+            db_check["studies"], fam_key, tgt, expected_feature_tag=feature_tag
+        )
+        for fam_key, tgt in targets.items()
+    }
+    known_studies = {sn for fp in family_plan.values() for sn in fp["studies"]}
+    unexpected_studies = sorted(set(db_check["studies"].keys()) - known_studies)
+
+    # Build stage statuses cleanly from verified evidence ONLY (never reads sealed test labels!)
     stage_status: dict[str, str] = {s: "PENDING" for s in PIPELINE_STAGES}
     if cache_check["valid"]:
         stage_status["DATA_VALIDATION"] = "COMPLETED"
@@ -240,10 +322,56 @@ def build_resume_plan(
     stage_status["XGBOOST_TUNING"] = family_plan["xgb"]["stage_state"]
     stage_status["CATBOOST_TUNING"] = family_plan["cb"]["stage_state"]
 
+    refit_ok = all(
+        (ckpt_dir / fn).exists()
+        for fn in (
+            "tuned_lightgbm.joblib",
+            "tuned_xgboost.ubj",
+            "tuned_catboost.cbm",
+            "oof_tuned_lightgbm.npy",
+            "oof_tuned_xgboost.npy",
+            "oof_tuned_catboost.npy",
+        )
+    ) and _csv_exists("HYPERPARAMETERS.json")
+    if refit_ok:
+        stage_status["FINAL_REFIT"] = "COMPLETED"
+
+    ens_ok = _csv_exists("MODEL_COMPARISON.csv") and (
+        (ckpt_dir / "val_pred_ensemble_slsqp_3.npy").exists()
+        or (ckpt_dir / "val_pred_ensemble_simple_3.npy").exists()
+    )
+    if ens_ok:
+        stage_status["ENSEMBLE_SELECTION"] = "COMPLETED"
+
+    if _csv_exists("CALIBRATION_REPORT.json"):
+        stage_status["CALIBRATION"] = "COMPLETED"
+
     final_test_done = (rd / "TEST_METRICS.json").exists() and (ad / "metadata.json").exists()
     if final_test_done:
         stage_status["FINAL_TEST"] = "COMPLETED"
+
+    art_ok = (ad / "metadata.json").exists() and (
+        (ad / "ensemble_model.joblib").exists()
+        or (ad / "model.joblib").exists()
+        or (ad / "model.cbm").exists()
+        or (ad / "model.ubj").exists()
+    )
+    if art_ok:
         stage_status["ARTIFACT_EXPORT"] = "COMPLETED"
+
+    rep_ok = all(
+        _csv_exists(fn)
+        for fn in (
+            "EVAL_CURVE_DATA.json",
+            "BOOTSTRAP_RESULTS.csv",
+            "SUBGROUP_METRICS.csv",
+            "HISTORY_SIZE_ANALYSIS.csv",
+            "COLD_START_RESULTS.csv",
+            "INFERENCE_BENCHMARK.json",
+        )
+    )
+    if rep_ok:
+        stage_status["REPORT_GENERATION"] = "COMPLETED"
 
     completed_stages = [s for s in PIPELINE_STAGES if stage_status[s] == "COMPLETED"]
     pending_stages = [s for s in PIPELINE_STAGES if stage_status[s] != "COMPLETED"]
@@ -260,6 +388,7 @@ def build_resume_plan(
         "cache_validation": cache_check,
         "optuna_db_integrity_ok": db_check["integrity_ok"],
         "optuna_db_errors": db_check["errors"],
+        "unexpected_studies": unexpected_studies,
         "stage_status": stage_status,
         "completed_stages": completed_stages,
         "pending_downstream_stages": pending_stages,
@@ -273,8 +402,7 @@ def build_resume_plan(
             ".\\.venv\\Scripts\\python.exe -m training.train_cpc18 --train --resume"
         ),
         "notes": [
-            "All 21 legacy `.npy` prediction arrays are numerically valid (104,250 rows, finite, [0,1]), "
-            "but predate sidecar SHA-256 metadata. On resume with Issue 01 guards, baselines/screening/ablation "
-            "CSVs + valid arrays are verified rather than blindly trusted."
+            "CPU and GPU Optuna studies with matching feature tag and direction are aggregated cleanly without double-counting.",
+            "Only COMPLETE trials count toward trial budgets; FAILED, PRUNED, and RUNNING trials never reduce remaining trials.",
         ],
     }
