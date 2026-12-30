@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from src.features.preference_features import BEHAVIOURAL_DIMENSIONS
 
@@ -174,10 +174,10 @@ class DecisionCorrectRequest(BaseModel):
 
 class ConsentUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile_storage: bool = False
-    personal_training: bool = False
-    shared_training: bool = False
-    behavioural_analysis: bool = False
+    profile_storage: StrictBool = False
+    personal_training: StrictBool = False
+    shared_training: StrictBool = False
+    behavioural_analysis: StrictBool = False
     consent_version: str = Field(default="1.0", min_length=1, max_length=32)
 
 

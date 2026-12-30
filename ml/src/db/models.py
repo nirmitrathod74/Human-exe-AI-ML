@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Float,
@@ -60,17 +61,22 @@ class MLPreferenceVersion(Base):
 
 class MLConsentRecord(Base):
     __tablename__ = "ml_consent_records"
+    __table_args__ = (
+        UniqueConstraint("pseudonymous_user_id", "consent_revision", name="uq_user_consent_revision"),
+        CheckConstraint("consent_revision > 0", name="ck_consent_revision_positive"),
+    )
     id = Column(String(36), primary_key=True, default=_new_uuid)
     pseudonymous_user_id = Column(
         String(128),
         ForeignKey("ml_user_profiles.pseudonymous_user_id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
+    consent_revision = Column(Integer, nullable=False)
     profile_storage = Column(Boolean, default=False, nullable=False)
     personal_training = Column(Boolean, default=False, nullable=False)
     shared_training = Column(Boolean, default=False, nullable=False)
     behavioural_analysis = Column(Boolean, default=False, nullable=False)
+    requires_reconfirmation = Column(Boolean, default=False, nullable=False)
     consent_version = Column(String(32), default="1.0", nullable=False)
     created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
 

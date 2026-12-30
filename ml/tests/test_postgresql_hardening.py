@@ -9,8 +9,10 @@ Mocks `scipy.optimize.minimize` so zero model optimization executes.
 from __future__ import annotations
 
 import math
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,8 +28,9 @@ from sqlalchemy.exc import TimeoutError as SATimeoutError
 
 from api.config import APISecurityConfig
 from api.main import create_app
-from src.db.models import Base, MLDecision, MLModelVersion, MLUserProfile
+from src.db.models import Base, MLConsentRecord, MLDecision, MLModelVersion, MLUserProfile
 from src.db.persistent_engine import PersistentPersonalizationService, _build_personal_objective
+from src.db.repository import MLRepository
 from src.db.session import DatabaseManager, get_database_url
 
 ML_ROOT = Path(__file__).resolve().parent.parent
@@ -172,7 +175,7 @@ def test_alembic_schema_parity_on_disposable_postgresql(disposable_pg_url: str) 
         assert "alembic_version" in db_tables
         with dbm.engine.connect() as conn:
             rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-            assert rev == "0001_initial_ml_schema"
+            assert rev == "0002_consent_revision"
 
         # Compare column presence, nullability, and row_version
         for tname in sorted(orm_tables):
@@ -181,6 +184,14 @@ def test_alembic_schema_parity_on_disposable_postgresql(disposable_pg_url: str) 
             for col in orm_t.columns:
                 assert col.name in db_cols, f"Missing column {tname}.{col.name}"
                 assert bool(db_cols[col.name]["nullable"]) == bool(col.nullable), f"Nullability drift on {tname}.{col.name}"
+
+        # Consent constraints & no redundant single-column uid index
+        c_uqs = {u["name"] for u in insp.get_unique_constraints("ml_consent_records")}
+        assert "uq_user_consent_revision" in c_uqs
+        c_cks = {c["name"] for c in insp.get_check_constraints("ml_consent_records")}
+        assert "ck_consent_revision_positive" in c_cks
+        c_idxs = {i["name"] for i in insp.get_indexes("ml_consent_records")}
+        assert "ix_ml_consent_records_uid" not in c_idxs
     finally:
         dbm.dispose()
 
@@ -356,6 +367,138 @@ def test_real_postgresql_concurrent_submissions(
         assert total == codes.count(200)
         client.delete("/v1/models/personal/data", headers=hc)
     app.state.ml_state["db_manager"].dispose()
+
+
+def test_real_postgresql_concurrent_consent_and_inflight_revocation(
+    disposable_pg_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Authoritative PostgreSQL FOR UPDATE concurrency verification for consent versioning."""
+    dbm = DatabaseManager(database_url=disposable_pg_url)
+    assert dbm.session_factory is not None
+    SL = dbm.session_factory
+    try:
+        # 1. Concurrent first-consent creation across 8 sessions with Barrier
+        n_workers = 8
+        barrier = threading.Barrier(n_workers)
+        uid_first = f"pg_cfirst_{uuid.uuid4().hex[:8]}"
+
+        def _first(i: int) -> int:
+            with SL() as s:
+                repo = MLRepository(s)
+                barrier.wait(timeout=5.0)
+                rec = repo.record_consent(uid_first, True, (i % 2) == 0, False, False)
+                return int(rec.consent_revision)
+
+        with ThreadPoolExecutor(max_workers=n_workers) as ex:
+            revs = sorted(ex.map(_first, range(n_workers)))
+        assert revs == list(range(1, n_workers + 1))
+
+        # 2. Rapid 100 alternating updates on PostgreSQL
+        uid_alt = f"pg_calt_{uuid.uuid4().hex[:8]}"
+        with SL() as s:
+            repo = MLRepository(s)
+            for i in range(1, 101):
+                allow = (i % 2) == 1
+                rec = repo.record_consent(uid_alt, True, allow, False, False)
+                assert rec.consent_revision == i
+            final = repo.get_latest_consent(uid_alt, populate_existing=True)
+            assert final is not None and final.consent_revision == 100 and final.personal_training is False
+
+        # 3. In-flight refit vs concurrent revocation (ALLOW rev 1 -> REVOKE rev 2)
+        uid_inf = f"pg_cinf_{uuid.uuid4().hex[:8]}"
+        with SL() as s:
+            svc = PersistentPersonalizationService(s)
+            svc.set_consent(uid_inf, True, True, False, False)
+            s.add(MLDecision(pseudonymous_user_id=uid_inf, decision_id="pd1", scenario_id="ps1", option_a_features={"risk": 0.2}, option_b_features={"risk": 0.8}, actual_choice="B", personal_training_consent=True))
+            s.commit()
+
+        def _mock_min_pg_revoke(obj, init_delta, jac=True, method="L-BFGS-B"):
+            with SL() as s2:
+                PersistentPersonalizationService(s2).set_consent(uid_inf, True, False, False, False)
+            return SimpleNamespace(success=True, x=np.asarray(init_delta, dtype=np.float64) + 0.05)
+
+        monkeypatch.setattr("src.db.persistent_engine.minimize", _mock_min_pg_revoke)
+        with SL() as s:
+            svc = PersistentPersonalizationService(s)
+            res = svc._refit_and_persist(uid_inf, note="pg_stale_rev1")
+            assert res["updated"] is False
+            assert res["reason"] == "consent_revoked_before_activation"
+            assert svc.get_status(uid_inf)["active_version"] == 0
+
+        # 4. In-flight refit vs REVOKE(3) -> RE-ENABLE(4)
+        def _mock_min_pg_re(obj, init_delta, jac=True, method="L-BFGS-B"):
+            with SL() as s2:
+                svc2 = PersistentPersonalizationService(s2)
+                svc2.set_consent(uid_inf, True, False, False, False)
+                svc2.set_consent(uid_inf, True, True, False, False)
+            return SimpleNamespace(success=True, x=np.asarray(init_delta, dtype=np.float64) + 0.05)
+
+        with SL() as s:
+            PersistentPersonalizationService(s).set_consent(uid_inf, True, True, False, False)  # rev 3
+        monkeypatch.setattr("src.db.persistent_engine.minimize", _mock_min_pg_re)
+        with SL() as s:
+            svc = PersistentPersonalizationService(s)
+            res2 = svc._refit_and_persist(uid_inf, note="pg_stale_rev3")
+            assert res2["updated"] is False
+            assert res2["reason"] == "consent_revision_changed_during_operation"
+            assert svc.get_status(uid_inf)["active_version"] == 0
+
+        # Cleanup synthetic test users
+        with SL() as s:
+            repo = MLRepository(s)
+            for u in (uid_first, uid_alt, uid_inf):
+                repo.delete_user_all_data(u)
+    finally:
+        dbm.dispose()
+
+
+def test_alembic_0002_ambiguous_history_on_disposable_pg(
+    disposable_pg_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify PostgreSQL downgrade->0001, seed tied conflicting history, upgrade->head fail-closed."""
+    import os
+
+    cfg = Config(str(ML_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ML_ROOT / "alembic"))
+    monkeypatch.setenv("HUMAN_EXE_MIGRATION_DATABASE_URL", disposable_pg_url)
+    monkeypatch.setenv("HUMAN_EXE_DATABASE_URL", disposable_pg_url)
+    # Also ensure alembic tests isolate a fresh DB schema state cleanly
+    command.downgrade(cfg, "0001_initial_ml_schema")
+    eng = create_engine(disposable_pg_url, future=True)
+    ts = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
+    uid = f"pg_amb_{uuid.uuid4().hex[:8]}"
+    try:
+        with eng.begin() as conn:
+            conn.execute(
+                text("INSERT INTO ml_user_profiles (id, pseudonymous_user_id, created_at, updated_at) VALUES (:id, :uid, :ts, :ts)"),
+                {"id": str(uuid.uuid4()), "uid": uid, "ts": ts},
+            )
+            conn.execute(
+                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('ffffffff-pg-1', :uid, true, true, true, false, '1.0', :ts)"),
+                {"uid": uid, "ts": ts},
+            )
+            conn.execute(
+                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('00000000-pg-2', :uid, true, false, false, false, '1.0', :ts)"),
+                {"uid": uid, "ts": ts},
+            )
+        command.upgrade(cfg, "head")
+        dbm = DatabaseManager(database_url=disposable_pg_url)
+        try:
+            with dbm.session_factory() as s:
+                svc = PersistentPersonalizationService(s)
+                c = svc.get_consent(uid)
+                assert c["consent_revision"] == 3
+                assert c["requires_reconfirmation"] is True
+                assert c["personal_training"] is False and c["profile_storage"] is False
+                assert s.query(MLConsentRecord).filter_by(pseudonymous_user_id=uid).count() == 3
+                svc.delete_user_data(uid)
+        finally:
+            dbm.dispose()
+    finally:
+        eng.dispose()
+        os.environ.pop("HUMAN_EXE_MIGRATION_DATABASE_URL", None)
 
 
 from contextlib import contextmanager

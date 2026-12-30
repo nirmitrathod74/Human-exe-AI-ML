@@ -20,9 +20,13 @@ from src.db.models import (
     MLModelVersion,
     MLPersonalParameter,
     MLPreferenceVersion,
-    MLUserProfile,
 )
-from src.db.repository import ConcurrencyConflictError, MLRepository
+from src.db.repository import (
+    ConcurrencyConflictError,
+    ConsentChangedError,
+    MLRepository,
+    consent_record_allows,
+)
 from src.features.preference_features import BEHAVIOURAL_DIMENSIONS, compute_option_diff
 
 FEATURE_SCHEMA_VERSION = "hbd1_v1"
@@ -128,12 +132,14 @@ class PersistentPersonalizationService:
             return "LIMITED_EVIDENCE"
         return "PERSONALIZED_UNCALIBRATED"
 
-    def _refit_and_persist(self, uid: str, note: str, max_retries: int = 3) -> dict[str, Any]:
+    def _refit_and_persist(self, uid: str, note: str, max_retries: int = 6) -> dict[str, Any]:
         for attempt in range(max_retries):
             # 1. Verify current DB consent before reading training evidence
-            consent = self.repo.get_latest_consent(uid)
-            if consent is None or not consent.personal_training:
+            consent = self.repo.get_latest_consent(uid, populate_existing=True)
+            if not consent_record_allows(consent, "personal_training"):
                 return {"updated": False, "reason": "personal_training_consent_required"}
+            assert consent is not None
+            expected_consent_revision = int(consent.consent_revision)
 
             prof = self.repo.get_or_create_profile(uid)
             expected_row_version = int(prof.row_version)
@@ -187,12 +193,7 @@ class PersistentPersonalizationService:
                     return {"updated": False, "reason": "optimizer_failed_kept_previous_model"}
                 new_delta = res.x.copy()
 
-            # 4. Re-check DB consent immediately before activation
-            consent_now = self.repo.get_latest_consent(uid)
-            if consent_now is None or not consent_now.personal_training:
-                return {"updated": False, "reason": "consent_revoked_before_activation"}
-
-            # 5. Atomic commit guarded by optimistic concurrency token
+            # 4 & 5. Atomic consent-revision revalidation + commit under parent row lock
             try:
                 self.repo.save_personal_model_version(
                     uid=uid,
@@ -204,6 +205,8 @@ class PersistentPersonalizationService:
                     global_model_version=GLOBAL_MODEL_VERSION,
                     training_config_ref=TRAINING_CONFIG_REF,
                     expected_row_version=expected_row_version,
+                    expected_consent_revision=expected_consent_revision,
+                    require_personal_training_consent=True,
                     cold_start_state=cold_state,
                     note=note,
                 )
@@ -212,6 +215,13 @@ class PersistentPersonalizationService:
                     "active_version": next_v,
                     "evidence_count": len(elig),
                     "cold_start_state": cold_state,
+                    "consent_revision": expected_consent_revision,
+                }
+            except ConsentChangedError as exc:
+                return {
+                    "updated": False,
+                    "reason": str(exc),
+                    "expected_consent_revision": expected_consent_revision,
                 }
             except ConcurrencyConflictError:
                 self.session.expire_all()
@@ -234,7 +244,7 @@ class PersistentPersonalizationService:
         return {"updated": True, "pseudonymous_user_id": uid, "preference_version": rec.version}
 
     def get_consent(self, uid: str) -> dict[str, Any]:
-        rec = self.repo.get_latest_consent(uid)
+        rec = self.repo.get_latest_consent(uid, populate_existing=True)
         if rec is None:
             return {
                 "pseudonymous_user_id": uid,
@@ -243,15 +253,20 @@ class PersistentPersonalizationService:
                 "shared_training": False,
                 "behavioural_analysis": False,
                 "consent_version": "1.0",
+                "consent_revision": 0,
+                "requires_reconfirmation": False,
                 "updated_at": None,
             }
+        reconfirm = rec.requires_reconfirmation is not False
         return {
             "pseudonymous_user_id": uid,
-            "profile_storage": bool(rec.profile_storage),
-            "personal_training": bool(rec.personal_training),
-            "shared_training": bool(rec.shared_training),
-            "behavioural_analysis": bool(rec.behavioural_analysis),
+            "profile_storage": False if reconfirm else consent_record_allows(rec, "profile_storage"),
+            "personal_training": False if reconfirm else consent_record_allows(rec, "personal_training"),
+            "shared_training": False if reconfirm else consent_record_allows(rec, "shared_training"),
+            "behavioural_analysis": False if reconfirm else consent_record_allows(rec, "behavioural_analysis"),
             "consent_version": rec.consent_version,
+            "consent_revision": int(rec.consent_revision),
+            "requires_reconfirmation": reconfirm,
             "updated_at": rec.created_at.isoformat() if rec.created_at else None,
         }
 
@@ -280,6 +295,8 @@ class PersistentPersonalizationService:
             "shared_training": bool(rec.shared_training),
             "behavioural_analysis": bool(rec.behavioural_analysis),
             "consent_version": rec.consent_version,
+            "consent_revision": int(rec.consent_revision),
+            "requires_reconfirmation": bool(rec.requires_reconfirmation),
             "updated_at": rec.created_at.isoformat() if rec.created_at else None,
         }
 
@@ -307,8 +324,8 @@ class PersistentPersonalizationService:
         if _db_consent_granted is not None:
             consent_ok = bool(_db_consent_granted)
         else:
-            db_consent = self.repo.get_latest_consent(uid) if prof is not None else None
-            consent_ok = bool(db_consent.personal_training) if db_consent is not None else False
+            db_consent = self.repo.get_latest_consent(uid, populate_existing=True) if prof is not None else None
+            consent_ok = consent_record_allows(db_consent, "personal_training")
 
         prior = self._latest_prior(uid) if prof is not None else None
         if prof is not None and consent_ok and prof.active_model_version > 0:
@@ -382,12 +399,12 @@ class PersistentPersonalizationService:
         assistance_shown: bool = False,
     ) -> dict[str, Any]:
         # Check current DB consent (never rely solely on request body flags!)
-        db_consent = self.repo.get_latest_consent(uid)
+        db_consent = self.repo.get_latest_consent(uid, populate_existing=True)
         effective_personal_consent = bool(
-            personal_training_consent and (db_consent.personal_training if db_consent is not None else False)
+            personal_training_consent and consent_record_allows(db_consent, "personal_training")
         )
         effective_shared_consent = bool(
-            shared_training_consent and (db_consent.shared_training if db_consent is not None else False)
+            shared_training_consent and consent_record_allows(db_consent, "shared_training")
         )
 
         # Prediction BEFORE update (persisted for prequential tracking; reuses fetched DB consent)
@@ -400,7 +417,7 @@ class PersistentPersonalizationService:
                     option_b_features,
                     log_prediction_event=True,
                     decision_id=decision_id,
-                    _db_consent_granted=bool(db_consent.personal_training) if db_consent is not None else False,
+                    _db_consent_granted=consent_record_allows(db_consent, "personal_training"),
                 )
             except ValueError:
                 pre_pred = None
@@ -436,9 +453,9 @@ class PersistentPersonalizationService:
         new_choice: str,
         personal_training_consent: bool,
     ) -> dict[str, Any]:
-        db_consent = self.repo.get_latest_consent(uid)
+        db_consent = self.repo.get_latest_consent(uid, populate_existing=True)
         effective_consent = bool(
-            personal_training_consent and (db_consent.personal_training if db_consent is not None else False)
+            personal_training_consent and consent_record_allows(db_consent, "personal_training")
         )
         row = self.repo.correct_decision(uid, decision_id, new_choice, personal_training_consent=effective_consent)
         if row is None:
@@ -446,6 +463,10 @@ class PersistentPersonalizationService:
         return self._refit_and_persist(uid, note=f"correction:{decision_id}:rev{row.revision_number}")
 
     def rollback_user(self, uid: str, target_version: int) -> bool:
+        self.repo.get_or_create_profile(uid)
+        prof = self.repo._lock_user_profile(uid)
+        if prof is None:
+            return False
         ver = (
             self.session.query(MLModelVersion)
             .filter_by(pseudonymous_user_id=uid, version=target_version)
@@ -456,7 +477,6 @@ class PersistentPersonalizationService:
         active_ids = set(ver.active_decision_ids or [])
         for row in self.session.query(MLDecision).filter_by(pseudonymous_user_id=uid).all():
             row.is_active = row.decision_id in active_ids
-        prof = self.repo.get_or_create_profile(uid)
         prof.active_model_version = target_version
         prof.row_version += 1
         self.session.commit()
