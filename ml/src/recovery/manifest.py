@@ -6,7 +6,7 @@ Never stores passwords, API keys, credentials, or raw participant data.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +44,7 @@ STAGE_STATES: tuple[str, ...] = (
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 @dataclass
@@ -111,7 +111,7 @@ class RecoveryManifest:
         return atomic_write_json(path, self.to_dict(), keep_backup=True)
 
     @classmethod
-    def load(cls, path: Path, expected_sha256: str | None = None) -> "RecoveryManifest":
+    def load(cls, path: Path, expected_sha256: str | None = None) -> RecoveryManifest:
         data = load_json_verified(path, expected_sha256=expected_sha256)
         # Ensure all canonical stages exist even when loading older manifests
         stage_map = {s: "PENDING" for s in PIPELINE_STAGES}

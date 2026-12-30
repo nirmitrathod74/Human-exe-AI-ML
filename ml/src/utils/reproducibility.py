@@ -9,7 +9,7 @@ import platform
 import random
 import shutil
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +45,7 @@ def sha256_file(path: str | Path, chunk_size: int = 1 << 20) -> str:
 
 def utc_now_iso() -> str:
     """Return current UTC timestamp in ISO-8601 format."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def atomic_write_bytes(target_path: str | Path, data: bytes) -> None:
@@ -89,7 +89,7 @@ def collect_environment_info() -> dict[str, Any]:
         try:
             mod = __import__(pkg)
             packages[pkg] = getattr(mod, "__version__", "unknown")
-        except Exception:
+        except ImportError:
             packages[pkg] = "not_installed"
 
     return {

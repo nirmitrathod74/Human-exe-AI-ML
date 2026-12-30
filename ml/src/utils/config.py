@@ -20,7 +20,7 @@ def load_yaml(path: str | Path) -> dict[str, Any]:
     with p.open("r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     if not isinstance(data, dict):
-        raise ValueError(f"Expected dict in YAML config: {p}")
+        raise ValueError(f"Expected dict in YAML config: {p}")  # noqa: TRY004  # YAML config schema contract raises ValueError
     return data
 
 

@@ -124,8 +124,8 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
 
     # Row-level & JSON alignment validation
     rejected_rows: list[dict[str, Any]] = []
-    json_keys_set = set(str(k) for k in problems_json.keys())
-    csv_indices_set = set(str(int(i)) for i in df["csv_row_index"].values)
+    json_keys_set = {str(k) for k in problems_json}
+    csv_indices_set = {str(int(i)) for i in df["csv_row_index"].values}
     json_keys_not_in_csv = len(json_keys_set - csv_indices_set)
 
     valid_json_alignments = 0
@@ -149,9 +149,8 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
         for pcol in ("pHa", "pHb"):
             if hasattr(row, pcol):
                 pv = getattr(row, pcol)
-                if pd.notna(pv):
-                    if not math.isfinite(float(pv)) or float(pv) < -prob_bound_tol or float(pv) > 1.0 + prob_bound_tol:
-                        reasons.append(f"invalid_{pcol}_{pv}")
+                if pd.notna(pv) and (not math.isfinite(float(pv)) or float(pv) < -prob_bound_tol or float(pv) > 1.0 + prob_bound_tol):
+                    reasons.append(f"invalid_{pcol}_{pv}")
 
         # JSON alignment check (keyed by CSV row index)
         entry = problems_json.get(ridx)
@@ -192,12 +191,12 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
         "validated_at_utc": utc_now_iso(),
         "csv_path": str(csv_path),
         "json_path": str(json_path),
-        "num_rows": int(len(df)),
-        "num_columns": int(len(actual_cols)),
+        "num_rows": len(df),
+        "num_columns": len(actual_cols),
         "actual_columns": actual_cols,
         "missing_expected_columns": missing_cols,
         "extra_unexpected_columns": extra_cols,
-        "json_num_keys": int(len(problems_json)),
+        "json_num_keys": len(problems_json),
         "json_keys_not_in_csv": int(json_keys_not_in_csv),
         "valid_json_alignments": int(valid_json_alignments),
         "exact_duplicate_rows": int(dup_exact.sum()),
@@ -213,8 +212,8 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
             "std": float(df[target_col].std()),
             "median": float(df[target_col].median()),
         },
-        "rejected_rows_count": int(len(rejected_rows)),
-        "valid_rows_count": int(len(df) - len(rejected_rows)),
+        "rejected_rows_count": len(rejected_rows),
+        "valid_rows_count": len(df) - len(rejected_rows),
         "schema_ok": len(rejected_rows) == 0 and len(missing_cols) == 0 and valid_json_alignments == len(df),
     }
 

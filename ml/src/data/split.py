@@ -65,7 +65,7 @@ def create_group_splits(
 
     # Holdout split (approx 80/20 by unique group_id)
     gss = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
-    train_idx, test_idx = next(gss.split(out, groups=out["group_id"]))
+    _train_idx, test_idx = next(gss.split(out, groups=out["group_id"]))
 
     out["split"] = "train"
     out.iloc[test_idx, out.columns.get_loc("split")] = "test"
@@ -106,12 +106,12 @@ def create_group_splits(
         "seed": seed,
         "test_size_requested": test_size,
         "cv_folds": cv_folds,
-        "total_rows": int(len(out)),
+        "total_rows": len(out),
         "total_unique_groups": int(out["group_id"].nunique()),
         "train_rows": int((out["split"] == "train").sum()),
         "test_rows": int((out["split"] == "test").sum()),
-        "train_unique_groups": int(len(train_groups)),
-        "test_unique_groups": int(len(test_groups)),
+        "train_unique_groups": len(train_groups),
+        "test_unique_groups": len(test_groups),
         "train_test_group_overlap": 0,
         "fold_sizes": {
             str(f): int((out["cv_fold"] == f).sum()) for f in range(cv_folds)

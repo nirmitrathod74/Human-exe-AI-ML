@@ -20,11 +20,11 @@ import os
 import re
 import sys
 import threading
-import time
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Any, Mapping, TextIO
+from datetime import UTC, datetime
+from typing import Any, TextIO
 
 SERVICE_NAME = "human-exe-ml-api"
 APP_VERSION = "2.2.0"
@@ -232,13 +232,13 @@ def redact_value(val: Any, *, depth: int = 0) -> Any:
 
 
 def utc_iso_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 class _BoundedHistogram:
     """Thread-safe fixed-bucket latency histogram storing NO individual durations."""
 
-    __slots__ = ("_buckets", "_counts", "_total_count", "_total_sum", "_max_ms")
+    __slots__ = ("_buckets", "_counts", "_max_ms", "_total_count", "_total_sum")
 
     def __init__(self, buckets: tuple[float, ...] = _LATENCY_BUCKETS_MS) -> None:
         self._buckets = buckets
@@ -251,8 +251,7 @@ class _BoundedHistogram:
         v = max(0.0, float(value_ms))
         self._total_count += 1
         self._total_sum += v
-        if v > self._max_ms:
-            self._max_ms = v
+        self._max_ms = max(self._max_ms, v)
         placed = False
         for i, upper in enumerate(self._buckets):
             if v <= upper:
@@ -483,7 +482,7 @@ class PrivacySafeJSONFormatter(logging.Formatter):
                 payload["message"] = redact_text(msg, max_len=300)
 
             return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
-        except Exception:
+        except Exception:  # noqa: BLE001  # Logging formatter must never crash application code
             # Logging formatting MUST never crash application code or leak raw objects
             return (
                 f'{{"timestamp":"{utc_iso_now()}","level":"ERROR","service":"{self.service}",'
@@ -505,7 +504,7 @@ class PrivacySafeTextFormatter(logging.Formatter):
                     if k in ALLOWED_LOG_FIELDS and k not in ("event_name", "request_id") and v is not None:
                         parts.append(f"{k}={redact_text(str(v), max_len=128)}")
             return " ".join(parts)
-        except Exception:
+        except Exception:  # noqa: BLE001  # Logging formatter must never crash application code
             return f"{utc_iso_now()} ERROR event=log_format_error"
 
 
@@ -526,7 +525,7 @@ class SafeStreamHandler(logging.StreamHandler):
             stream.write(msg + self.terminator)
             self.flush()
             self._metrics.record_log_emitted()
-        except Exception:
+        except Exception:  # noqa: BLE001  # Stream I/O errors must never crash application code
             self._metrics.record_log_dropped()
 
 
@@ -545,7 +544,7 @@ class _UvicornAccessPrivacyFilter(logging.Filter):
                 record.args = tuple(args_list)
             elif isinstance(record.msg, str):
                 record.msg = redact_text(record.msg.split("?", 1)[0], max_len=200)
-        except Exception:
+        except Exception:  # noqa: BLE001  # Privacy filter fails closed by dropping malformed log records
             return False
         return True
 
@@ -618,7 +617,7 @@ def log_event(
                 safe_fields[k] = v
         rid = request_id or get_current_request_id()
         logger.log(lvl, event_name, extra={"safe_fields": safe_fields, "request_id": rid})
-    except Exception:
+    except Exception:  # noqa: BLE001  # Structured logging helper must never raise into callers
         METRICS.record_log_dropped()
 
 

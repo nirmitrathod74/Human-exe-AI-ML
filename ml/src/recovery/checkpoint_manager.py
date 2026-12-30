@@ -67,7 +67,7 @@ class CheckpointManager:
             "name": name,
             "file": npy_path.name,
             "sha256": digest,
-            "n_rows": int(len(preds)),
+            "n_rows": len(preds),
             "dtype": str(np.asarray(preds).dtype),
             "min": float(np.min(preds)),
             "max": float(np.max(preds)),

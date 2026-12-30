@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 import numpy as np
 
@@ -64,7 +64,7 @@ def normalize_dimension_value(dim: str, value: float | None) -> float | None:
     if dim not in DIMENSION_SCALES:
         raise ValueError(f"Unknown behavioural dimension: {dim!r}")
     if isinstance(value, bool):
-        raise ValueError(f"Boolean value not allowed for dimension {dim!r}: {value!r}")
+        raise ValueError(f"Boolean value not allowed for dimension {dim!r}: {value!r}")  # noqa: TRY004  # Contracted ValueError for invalid feature input
     v = float(value)
     if not np.isfinite(v):
         raise ValueError(f"Non-finite value for dimension {dim!r}: {value!r}")

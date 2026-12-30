@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 from src.recovery.checkpoint_manager import CheckpointManager
 from src.recovery.integrity import inspect_optuna_sqlite_readonly

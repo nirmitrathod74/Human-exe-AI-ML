@@ -14,7 +14,11 @@ from src.models.risk_prediction import build_model_pipeline
 from src.training.evaluate import clip_probabilities, compute_regression_metrics
 from src.utils.config import load_yaml, resolve_path
 from src.utils.logging_utils import get_logger
-from src.utils.reproducibility import atomic_write_json, get_safe_cpu_threads, set_global_seed
+from src.utils.reproducibility import (
+    atomic_write_json,
+    get_safe_cpu_threads,
+    set_global_seed,
+)
 
 logger = get_logger("human_exe_ml.train")
 
@@ -170,7 +174,7 @@ def run_model_comparison(
             )
             # Immediate checkpoint of progress
             atomic_write_json(ckpt_dir / f"cv_checkpoint_{variant_name}_{model_name}.json", summary)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Isolate failed candidate with explicit status='failed'
             logger.error("  -> %s FAILED: %s", model_name, exc)
             summaries.append({
                 "model_name": model_name,

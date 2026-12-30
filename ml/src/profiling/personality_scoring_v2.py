@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Mapping
 
 from src.profiling.personality_scoring import (
     BIG_FIVE_DOMAINS,
@@ -26,7 +26,7 @@ def load_verified_ipip50_spec(config_path: str | Path = "configs/ipip_50_verifie
 
     raw = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
-        raise ValueError("IPIP-50 configuration must be a JSON object.")
+        raise ValueError("IPIP-50 configuration must be a JSON object.")  # noqa: TRY004  # Config validation contract raises ValueError
 
     raw_items = raw.get("items")
     if not isinstance(raw_items, list) or len(raw_items) != 50:
@@ -39,7 +39,7 @@ def load_verified_ipip50_spec(config_path: str | Path = "configs/ipip_50_verifie
 
     for idx, it in enumerate(raw_items):
         if not isinstance(it, dict):
-            raise ValueError(f"Item entry at index {idx} must be an object.")
+            raise ValueError(f"Item entry at index {idx} must be an object.")  # noqa: TRY004  # Config validation contract raises ValueError
         item_id = str(it.get("item_id", "")).strip()
         domain = str(it.get("domain", "")).strip()
         rev = it.get("reverse_keyed")
@@ -51,7 +51,7 @@ def load_verified_ipip50_spec(config_path: str | Path = "configs/ipip_50_verifie
         if domain not in domain_counts:
             raise ValueError(f"Unknown personality domain {domain!r} for item {item_id!r}")
         if not isinstance(rev, bool):
-            raise ValueError(f"reverse_keyed must be boolean for item {item_id!r}")
+            raise ValueError(f"reverse_keyed must be boolean for item {item_id!r}")  # noqa: TRY004  # Config validation contract raises ValueError
 
         seen_ids.add(item_id)
         domain_counts[domain] += 1
@@ -105,11 +105,11 @@ def score_questionnaire_v2(
     """
     valid_ids = {it.item_id for it in spec.items}
     if strict_item_ids and valid_ids:
-        unknown = [k for k in responses.keys() if k not in valid_ids]
+        unknown = [k for k in responses if k not in valid_ids]
         if unknown:
             raise ValueError(f"Unknown item IDs for scale {spec.scale_id}: {unknown}")
         if corrections:
-            unknown_corr = [k for k in corrections.keys() if k not in valid_ids]
+            unknown_corr = [k for k in corrections if k not in valid_ids]
             if unknown_corr:
                 raise ValueError(f"Unknown correction item IDs for scale {spec.scale_id}: {unknown_corr}")
 
@@ -140,7 +140,7 @@ def score_questionnaire_v2(
             if v is None:
                 continue
             if isinstance(v, bool):
-                raise ValueError(f"Boolean value not allowed for item {it.item_id!r}")
+                raise ValueError(f"Boolean value not allowed for item {it.item_id!r}")  # noqa: TRY004  # Response validation contract raises ValueError
             fv = float(v)
             if not math.isfinite(fv):
                 raise ValueError(f"Non-finite response for item {it.item_id!r}: {v!r}")
@@ -201,9 +201,9 @@ def score_questionnaire_v2(
 
 
 __all__ = [
-    "score_questionnaire_v2",
-    "load_verified_ipip50_spec",
-    "build_default_ipip_placeholder_spec",
     "PersonalityScaleSpec",
     "ScaleKeyItem",
+    "build_default_ipip_placeholder_spec",
+    "load_verified_ipip50_spec",
+    "score_questionnaire_v2",
 ]

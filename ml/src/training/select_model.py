@@ -93,7 +93,7 @@ def _save_native_model(model_name: str, pipe: Any, models_dir: Path) -> str | No
             out = models_dir / "catboost_model.cbm"
             est.save_model(str(out))
             return str(out.name)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # Native export is optional after primary artifact save
         logger.warning("Could not save native format for %s: %s", model_name, exc)
     return None
 
@@ -302,7 +302,7 @@ def select_and_evaluate_final_model(
     # Generate SHAP / permutation explanations
     try:
         generate_explanations(explain_pipe, explain_name, X_test, y_test, max_samples=400)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # Explainability is non-fatal after model evaluation
         logger.warning("Explainability step encountered a non-fatal error: %s", exc)
 
     logger.info(

@@ -6,7 +6,8 @@ All return `AWAITING_CONSENTED_USER_DATA` until real first-party HBD-1 labels ex
 
 from __future__ import annotations
 
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -79,7 +80,7 @@ def compute_robust_z_score(value: float, history: Sequence[float], min_history: 
         return {
             "status": "INSUFFICIENT_HISTORY",
             "robust_z": None,
-            "n_history": int(len(arr)),
+            "n_history": len(arr),
             "disclaimer": "Descriptive baseline deviation only; not a medical or psychological diagnosis.",
         }
     med = float(np.median(arr))
@@ -95,7 +96,7 @@ def compute_robust_z_score(value: float, history: Sequence[float], min_history: 
         "robust_z": round(z, 4) if z is not None else None,
         "median": round(med, 4),
         "mad": round(mad, 4),
-        "n_history": int(len(arr)),
+        "n_history": len(arr),
         "disclaimer": "Descriptive baseline deviation only; not a medical or psychological diagnosis.",
     }
 

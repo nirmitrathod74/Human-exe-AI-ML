@@ -20,7 +20,7 @@ class DisplayAssignment:
 
 def assign_display_order(pseudonymous_user_id: str, scenario_id: str, salt: str = "hbd1_v3_1") -> DisplayAssignment:
     """Deterministically assign 50/50 randomized display order per (user, scenario)."""
-    digest = hashlib.sha256(f"{salt}:{pseudonymous_user_id}:{scenario_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{salt}:{pseudonymous_user_id}:{scenario_id}".encode()).digest()
     a_first = (digest[0] % 2) == 0
     if a_first:
         return DisplayAssignment(scenario_id=scenario_id, display_order="A_FIRST", left_canonical_id="A", right_canonical_id="B")

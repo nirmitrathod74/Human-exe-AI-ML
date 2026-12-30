@@ -13,7 +13,8 @@ from collections.abc import Generator
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import SQLAlchemyError, TimeoutError as SATimeoutError
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -142,7 +143,7 @@ class DatabaseManager:
                 reason=type(exc).__name__,
             )
             return False, f"unreachable:{self.backend_name}"
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Health probe must fail closed without crashing callers
             METRICS.record_db_checkout((time.monotonic_ns() - t0) / 1_000_000.0, failed=True)
             self._record_availability(False)
             log_event(
@@ -170,7 +171,7 @@ class DatabaseManager:
                     if not required_cols.issubset(existing_cols):
                         return False
             return True
-        except Exception:
+        except Exception:  # noqa: BLE001  # Readiness probe must fail closed as not-ready
             return False
 
     def session_scope(self) -> Generator[Session, None, None]:

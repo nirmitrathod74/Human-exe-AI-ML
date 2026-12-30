@@ -16,13 +16,16 @@ Strictly enforces:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, Sequence
+from typing import Literal
 
 import numpy as np
 import pandas as pd
 
-from src.features.cpc18_context import CPC18_CONTEXT_FEATURE_COLUMNS, build_cpc18_context_features
+from src.features.cpc18_context import (
+    build_cpc18_context_features,
+)
 from src.features.cpc18_temporal import (
     FORBIDDEN_CURRENT_TRIAL_COLS,
     HISTORY_WINDOWS,

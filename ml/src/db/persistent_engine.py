@@ -7,8 +7,8 @@ Never silently falls back to in-memory storage on database failure.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
-from typing import Any, Mapping
+from collections.abc import Callable, Mapping
+from typing import Any
 
 import numpy as np
 from scipy.optimize import minimize

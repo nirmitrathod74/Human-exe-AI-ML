@@ -83,7 +83,7 @@ def validate_cache_readonly(
 
     try:
         meta = load_json_verified(meta_path)
-    except Exception as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         res["errors"].append(f"cache_meta_invalid:{exc}")
         return res
 
@@ -132,7 +132,7 @@ def validate_cache_readonly(
             }
             if not ok:
                 res["errors"].append(f"invalid_{split_name}_parquet")
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             res["splits"][split_name] = {"exists": True, "valid": False, "error": str(exc)}
             res["errors"].append(f"corrupt_{split_name}_parquet:{exc}")
 
@@ -379,7 +379,7 @@ def build_resume_plan(
         s for s in ("DATA_VALIDATION", "FEATURE_GENERATION", "CACHE_CREATION")
         if stage_status[s] != "COMPLETED"
     ]
-    if any(not x["errors"] == ["file_missing"] for x in invalid_arrays) and invalid_arrays:
+    if any(x["errors"] != ["file_missing"] for x in invalid_arrays) and invalid_arrays:
         recompute_stages.append("CHECKPOINT_REPAIR")
 
     return {

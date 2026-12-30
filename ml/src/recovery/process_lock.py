@@ -10,7 +10,7 @@ import os
 import socket
 import time
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psutil
@@ -34,7 +34,7 @@ class LockRecord:
 def _current_pid_create_time(pid: int) -> float:
     try:
         return round(float(psutil.Process(pid).create_time()), 3)
-    except Exception:
+    except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
         return 0.0
 
 
@@ -54,10 +54,7 @@ def _is_lock_owner_alive(record: LockRecord) -> bool:
             return False
         actual_ct = round(float(proc.create_time()), 3)
         # Allow tiny float tolerance (<= 1.0s) for OS clock granularity
-        if record.pid_create_time > 0.0 and abs(actual_ct - record.pid_create_time) > 1.0:
-            # PID has been reused by a different process!
-            return False
-        return True
+        return not (record.pid_create_time > 0.0 and abs(actual_ct - record.pid_create_time) > 1.0)
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return False
 
@@ -79,7 +76,7 @@ class ProcessLock:
             pid=now_pid,
             pid_create_time=_current_pid_create_time(now_pid),
             hostname=socket.gethostname(),
-            acquired_at_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            acquired_at_utc=datetime.now(UTC).isoformat(timespec="seconds"),
         )
         payload = json.dumps(asdict(rec), indent=2).encode("utf-8")
 
@@ -121,7 +118,7 @@ class ProcessLock:
                 hostname=str(data["hostname"]),
                 acquired_at_utc=str(data["acquired_at_utc"]),
             )
-        except Exception:
+        except (OSError, ValueError, KeyError, TypeError):
             # Corrupted/empty lock file treated as stale only if older than 5s
             try:
                 age = time.time() - self.lock_path.stat().st_mtime

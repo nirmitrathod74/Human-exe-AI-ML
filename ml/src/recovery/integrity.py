@@ -7,8 +7,9 @@ import json
 import os
 import shutil
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 
@@ -209,7 +210,7 @@ def validate_prediction_npy(
             result["max"] = hi
             if lo < prob_bounds[0] - 1e-6 or hi > prob_bounds[1] + 1e-6:
                 result["errors"].append(f"out_of_bounds_[{lo:.4f},{hi:.4f}]")
-    except Exception as exc:
+    except (OSError, ValueError, EOFError, TypeError) as exc:
         result["errors"].append(f"load_error:{type(exc).__name__}")
         return result
 

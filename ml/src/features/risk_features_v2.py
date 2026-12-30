@@ -18,7 +18,11 @@ import numpy as np
 import pandas as pd
 from scipy.stats import wasserstein_distance
 
-from src.features.risk_features import ZERO_TOL, compute_pair_features, consolidate_distribution
+from src.features.risk_features import (
+    ZERO_TOL,
+    compute_pair_features,
+    consolidate_distribution,
+)
 
 EPS = 1e-8
 QUANTILES = (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95)
@@ -181,10 +185,10 @@ def compute_gamble_v2_extras(x: np.ndarray, p: np.ndarray, prefix: str) -> dict[
     }
 
     for q in QUANTILES:
-        feats[f"{prefix}_q{int(round(q * 100)):02d}"] = weighted_quantile(x, p, q)
+        feats[f"{prefix}_q{round(q * 100):02d}"] = weighted_quantile(x, p, q)
 
     for alpha in ES_ALPHAS:
-        feats[f"{prefix}_es{int(round(alpha * 100)):02d}"] = lower_tail_expected_shortfall(x, p, alpha)
+        feats[f"{prefix}_es{round(alpha * 100):02d}"] = lower_tail_expected_shortfall(x, p, alpha)
 
     # Compact predefined behavioural utility family (F2)
     cpt_configs = [

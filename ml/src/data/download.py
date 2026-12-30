@@ -17,7 +17,12 @@ import requests
 
 from src.utils.config import load_yaml, resolve_path
 from src.utils.logging_utils import get_logger
-from src.utils.reproducibility import atomic_write_bytes, atomic_write_json, sha256_file, utc_now_iso
+from src.utils.reproducibility import (
+    atomic_write_bytes,
+    atomic_write_json,
+    sha256_file,
+    utc_now_iso,
+)
 
 logger = get_logger("human_exe_ml.download")
 
@@ -26,8 +31,7 @@ def _looks_like_html(content: bytes) -> bool:
     """Detect HTML error pages masquerading as CSV/JSON."""
     prefix = content[:512].lstrip().lower()
     return (
-        prefix.startswith(b"<!doctype html")
-        or prefix.startswith(b"<html")
+        prefix.startswith((b"<!doctype html", b"<html"))
         or b"<head>" in prefix[:256]
         or b"<body" in prefix[:256]
     )
@@ -54,7 +58,7 @@ def _request_with_retry(
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
-        except Exception as exc:
+        except requests.RequestException as exc:
             last_exc = exc
             if attempt < max_retries:
                 wait = backoff_base ** attempt
@@ -120,7 +124,7 @@ def _validate_existing_file(path: Path) -> bool:
         data = path.read_bytes()
         _validate_downloaded_content(path.name, data)
         return True
-    except Exception:
+    except (OSError, ValueError):
         return False
 
 
@@ -146,7 +150,7 @@ def download_choices13k(config_path: str | Path = "configs/data.yaml", force: bo
     if manifest_path.exists():
         try:
             existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, ValueError, json.JSONDecodeError):
             existing_manifest = {}
 
     all_exist_valid = all(_validate_existing_file(raw_dir / f) for f in required_files)

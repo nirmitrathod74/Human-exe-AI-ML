@@ -15,9 +15,10 @@ Fixes all v1 audit bugs (A6-A9):
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Mapping, Sequence
+from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 from scipy.optimize import minimize
@@ -80,10 +81,10 @@ def parse_timezone_aware_iso(iso_ts: str) -> datetime:
     """Parse an ISO-8601 timestamp strictly requiring timezone awareness."""
     if not isinstance(iso_ts, str) or not iso_ts.strip():
         raise ValueError("Timestamp must be a non-empty ISO-8601 string.")
-    dt = datetime.fromisoformat(iso_ts.strip().replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(iso_ts.strip())
     if dt.tzinfo is None:
         raise ValueError(f"Timestamp must be timezone-aware (UTC offset or 'Z'): {iso_ts!r}")
-    return dt.astimezone(timezone.utc)
+    return dt.astimezone(UTC)
 
 
 def compute_recency_weight(
@@ -100,11 +101,11 @@ def compute_recency_weight(
         raise ValueError(f"half_life_days must be a finite positive number, got {half_life_days!r}")
     dt = parse_timezone_aware_iso(iso_ts)
     if ref_dt is None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
     else:
         if ref_dt.tzinfo is None:
             raise ValueError("ref_dt must be timezone-aware.")
-        now = ref_dt.astimezone(timezone.utc)
+        now = ref_dt.astimezone(UTC)
     age_days = (now - dt).total_seconds() / 86400.0
     if age_days < -1e-6:
         raise ValueError(f"Negative decision age is invalid (future timestamp): age_days={age_days:.6f}")
@@ -115,11 +116,11 @@ def compute_recency_weight(
 def _age_days(iso_ts: str, ref_dt: datetime | None = None) -> float:
     dt = parse_timezone_aware_iso(iso_ts)
     if ref_dt is None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
     else:
         if ref_dt.tzinfo is None:
             raise ValueError("ref_dt must be timezone-aware.")
-        now = ref_dt.astimezone(timezone.utc)
+        now = ref_dt.astimezone(UTC)
     age = (now - dt).total_seconds() / 86400.0
     if age < -1e-6:
         raise ValueError(f"Negative decision age is invalid (future timestamp): age_days={age:.6f}")

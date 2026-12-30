@@ -43,7 +43,7 @@ def consent_record_allows(rec: MLConsentRecord | None, scope: str) -> bool:
 
 def _validate_bool_flag(name: str, value: object) -> bool:
     if not isinstance(value, bool):
-        raise ValueError(f"Consent flag {name!r} must be a strict boolean.")
+        raise ValueError(f"Consent flag {name!r} must be a strict boolean.")  # noqa: TRY004  # Public contract raises ValueError for invalid flag
     return value
 
 

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -23,7 +23,7 @@ def _get_transformed_feature_names(preprocessor: Any, fallback_n: int) -> list[s
     try:
         names = list(preprocessor.get_feature_names_out())
         return [n.replace("num__", "").replace("cat__", "") for n in names]
-    except Exception:
+    except (AttributeError, NotImplementedError, ValueError):
         return [f"f_{i}" for i in range(fallback_n)]
 
 
@@ -83,7 +83,7 @@ def generate_explanations(
                 })
         else:
             raise RuntimeError("Using permutation importance for non-tree estimator.")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001  # Fall back to permutation importance on any SHAP failure
         logger.warning("SHAP unavailable/failed (%s); falling back to permutation importance.", exc)
         perm = permutation_importance(pipe, X_sub, y_sub, n_repeats=5, random_state=42, scoring="neg_root_mean_squared_error")
         mean_abs = np.maximum(0.0, perm.importances_mean)

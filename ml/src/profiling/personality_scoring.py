@@ -16,8 +16,8 @@ flag on the default key template.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 BIG_FIVE_DOMAINS: tuple[str, ...] = (
     "extraversion",

@@ -16,15 +16,14 @@ Does NOT import/fit TF-IDF, tokenizers, pretrained transformers, or classifiers.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
 
 import numpy as np
 import pandas as pd
 
 from src.data.text_normalization import (
-    NORMALIZATION_VERSION,
     canonical_dedup_key,
     normalize_display_text,
 )
