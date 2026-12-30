@@ -1,0 +1,17 @@
+# Optional Deep Learning / NLP dependencies (GoEmotions DistilBERT & RoBERTa).
+# Install PyTorch FIRST from the official index matching your hardware so a CPU wheel
+# never overwrites a CUDA build:
+#
+#   Windows / Linux with NVIDIA CUDA 12.8 (locally verified: RTX 5050 Laptop GPU, torch 2.11.0+cu128):
+#     uv pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0+cu128
+#     uv pip install -r requirements-dl.txt
+#
+#   CPU-only development or Linux CPU inference (untested locally):
+#     uv pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0
+#     uv pip install -r requirements-dl.txt
+#
+torch==2.11.0
+transformers==5.27.1
+tokenizers==0.23.3
+safetensors==0.8.0
+huggingface-hub==2.8.0

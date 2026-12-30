@@ -1,6 +1,7 @@
 # Development & static analysis tooling ONLY (keep separate from production runtime requirements.txt)
 ruff==0.17.8
 radon==6.0.1
+mando>=0.6,<0.8
 vulture==2.16
 pytest==9.2.0
-httpx>=0.27.0
+httpx==0.29.0

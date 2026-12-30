@@ -8,33 +8,79 @@ version = "1.0.0"
 description = "HUMAN.EXE Behavioural Modelling and Risky Choice Prediction ML Pipeline"
 readme = "README.md"
 requires-python = ">=3.11"
+# Core API, persistence, feature engineering, and inference runtime dependencies.
+# Heavyweight GBDT, training, deep-learning, notebook, and dev tools live in optional-dependencies.
 dependencies = [
-    "numpy>=1.26",
-    "pandas>=2.1",
-    "scipy>=1.11",
-    "scikit-learn>=1.4",
-    "xgboost>=2.0",
-    "lightgbm>=4.1",
-    "catboost>=1.2",
-    "optuna>=3.5",
-    "matplotlib>=3.8",
-    "seaborn>=0.13",
-    "shap>=0.44",
-    "joblib>=1.3",
-    "pydantic>=2.6",
-    "pyyaml>=6.0",
-    "requests>=2.31",
-    "tqdm>=4.66",
-    "psutil>=5.9",
-    "pyarrow>=15.0",
-    "fastapi>=0.110",
-    "uvicorn>=0.27",
-    "pytest>=8.0",
-    "httpx>=0.26",
-    "threadpoolctl>=3.2",
+    "numpy>=1.26,<3.0",
+    "pandas>=2.1,<3.0",
+    "scipy>=1.11,<2.0",
+    "scikit-learn>=1.4,<2.0",
+    "joblib>=1.3,<2.0",
+    "pyarrow>=15.0,<25.0",
+    "pydantic>=2.6,<3.0",
+    "pyyaml>=6.0,<7.0",
+    "requests>=2.31,<3.0",
+    "tqdm>=4.66,<5.0",
+    "psutil>=5.9,<8.0",
+    "threadpoolctl>=3.2,<4.0",
+    "fastapi>=0.110,<1.0",
+    "uvicorn>=0.27,<1.0",
+    "sqlalchemy>=2.0,<3.0",
+    "psycopg[binary]>=3.1,<4.0",
+    "alembic>=1.13,<2.0",
+    "python-dotenv>=1.0,<2.0",
+]
+
+[project.optional-dependencies]
+# Classical GBDT artifacts (Choices13K V1-V3 and CPC18 individual ensemble)
+ml = [
+    "xgboost>=2.0,<4.0",
+    "lightgbm>=4.1,<5.0",
+    "catboost>=1.2,<2.0",
+]
+# Hyperparameter optimization, explainability, and training diagnostics
+train = [
+    "optuna>=3.5,<5.0",
+    "shap>=0.44,<1.0",
+    "matplotlib>=3.8,<4.0",
+    "seaborn>=0.13,<1.0",
+]
+# Deep learning / NLP (install torch from the official PyTorch CPU or CUDA index; see requirements-dl.txt)
+dl = [
+    "torch>=2.11,<3.0",
+    "transformers>=5.0,<6.0",
+    "tokenizers>=0.23,<1.0",
+    "safetensors>=0.8,<1.0",
+    "huggingface-hub>=2.0,<3.0",
+]
+# Executed analysis notebooks and visualization
+notebooks = [
+    "nbformat>=5.11,<6.0",
+    "nbconvert>=7.18,<8.0",
+    "ipykernel>=7.4,<8.0",
+    "ipython>=9.0,<10.0",
+    "matplotlib>=3.8,<4.0",
+    "seaborn>=0.13,<1.0",
+]
+# Testing and static analysis tooling
+dev = [
+    "pytest>=8.0,<10.0",
+    "httpx>=0.27,<1.0",
+    "ruff>=0.17,<1.0",
+    "radon>=6.0,<7.0",
+    "vulture>=2.16,<3.0",
+]
+all = [
+    "human-exe-ml[ml,train,dl,notebooks,dev]",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-v --tb=short"
+markers = [
+    "real_training: Opt-in tests that execute real model fitting or optimization (disabled by default)",
+    "sealed_evaluation: Opt-in tests that read sealed test data splits (disabled by default)",
+    "live_database: Opt-in tests that connect directly to the configured developer database (disabled by default)",
+    "external_network: Opt-in tests that require external network access (disabled by default)",
+]
+addopts = "-v --tb=short -m 'not real_training and not sealed_evaluation and not live_database and not external_network'"

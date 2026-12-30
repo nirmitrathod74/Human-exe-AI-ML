@@ -1,4 +1,7 @@
-﻿alembic==1.20.1
+# Verified exact versions for core runtime, classical ML, and training (UTF-8, no BOM).
+# Preserves artifact compatibility for Choices13K (sklearn/cb/xgb/lgb) and CPC18 (cb/lgb/xgb).
+# Deep learning / PyTorch packages are pinned separately in requirements-dl.txt.
+alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.9.0
 anyio==4.16.0
