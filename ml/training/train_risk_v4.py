@@ -8,17 +8,23 @@ and versioned 169-feature schema V4 (`src.features.schema_v4`).
 from __future__ import annotations
 
 import json
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from src.features.schema_v4 import get_v4_schema, verify_schema_checksum
 from training._cli_common import (
+    TrainingAuthorization,
+    authorize_training,
     build_base_parser,
     load_yaml_config,
+    require_training_authorization,
     resolve_hardware_plan,
     resolve_ml_path,
+    validate_cli_flags,
     verify_file_checksum,
 )
 
+TASK_NAME = "aggregate_risk_v4"
 DEFAULT_CONFIG = "configs/aggregate_risk_v4.yaml"
 
 
@@ -73,7 +79,13 @@ def dry_run(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
     }
 
 
-def run_training(config_path: str = DEFAULT_CONFIG, resume: bool = False) -> dict[str, Any]:
+def run_training(
+    config_path: str = DEFAULT_CONFIG,
+    resume: bool = False,
+    *,
+    authorization: TrainingAuthorization | None = None,
+) -> dict[str, Any]:
+    require_training_authorization(TASK_NAME, authorization)
     raise RuntimeError(
         "Aggregate Risk V4 training is blocked pending explicit user authorization "
         "and Choices13K commercial licence verification."
@@ -94,9 +106,11 @@ def evaluate(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_base_parser("Aggregate Risk Prediction V4 ML Entry Point", DEFAULT_CONFIG)
     args = parser.parse_args(argv)
+    validate_cli_flags(args)
 
     if args.train:
-        run_training(args.config, resume=args.resume)
+        auth = authorize_training(TASK_NAME, confirm=True, source="cli:train_risk_v4")
+        run_training(args.config, resume=args.resume, authorization=auth)
         return 0
     if args.evaluate:
         print(json.dumps(evaluate(args.config), indent=2))

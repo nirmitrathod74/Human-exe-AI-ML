@@ -7,18 +7,27 @@ Import-safe: zero training, fitting, or optimization occurs on import, default e
 from __future__ import annotations
 
 import json
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from src.features.cpc18_combined import COMBINED_SCHEMA_VERSION, VALID_FEATURE_MODES
-from src.features.cpc18_temporal import DEFAULT_PARTITION_MANIFEST, validate_partition_manifest
+from src.features.cpc18_temporal import (
+    DEFAULT_PARTITION_MANIFEST,
+    validate_partition_manifest,
+)
 from training._cli_common import (
+    TrainingAuthorization,
+    authorize_training,
     build_base_parser,
     load_yaml_config,
+    require_training_authorization,
     resolve_hardware_plan,
     resolve_ml_path,
+    validate_cli_flags,
     verify_file_checksum,
 )
 
+TASK_NAME = "cpc18_individual_risky_choice"
 DEFAULT_CONFIG = "configs/cpc18_individual.yaml"
 
 
@@ -67,11 +76,17 @@ def dry_run(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
     }
 
 
-def run_training(config_path: str = DEFAULT_CONFIG, resume: bool = False) -> dict[str, Any]:
+def run_training(
+    config_path: str = DEFAULT_CONFIG,
+    resume: bool = False,
+    *,
+    authorization: TrainingAuthorization | None = None,
+) -> dict[str, Any]:
     """Run the authorized CPC18 Issue 08 training pipeline (resumable)."""
+    auth = require_training_authorization(TASK_NAME, authorization)
     from training.cpc18_pipeline import run_full_pipeline
 
-    return run_full_pipeline(force=not resume)
+    return run_full_pipeline(force=not resume, authorization=auth)
 
 
 def evaluate(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
@@ -99,9 +114,11 @@ def evaluate(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_base_parser("CPC18 Individual Risky-Choice ML Entry Point", DEFAULT_CONFIG)
     args = parser.parse_args(argv)
+    validate_cli_flags(args)
 
     if args.train:
-        run_training(args.config, resume=args.resume)
+        auth = authorize_training(TASK_NAME, confirm=True, source="cli:train_cpc18")
+        run_training(args.config, resume=args.resume, authorization=auth)
         return 0
     if args.evaluate:
         print(json.dumps(evaluate(args.config), indent=2))

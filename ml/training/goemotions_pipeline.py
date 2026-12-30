@@ -16,7 +16,7 @@ import os
 import random
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +53,7 @@ MAX_SEQ_LEN = 80  # EDA verified train word max=33, p99=27 -> 80 tokens covers >
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _sha256_file(path: Path) -> str:
@@ -141,7 +141,6 @@ def optimize_thresholds_on_dev(
     """Optimize global & bounded per-label thresholds strictly on clean dev split."""
     grid = np.linspace(0.10, 0.70, 61)
     curve = []
-    best_g_f1 = -1.0
     best_g_thr = 0.5
     best_g_score = -1.0
     for t in grid:
@@ -154,7 +153,6 @@ def optimize_thresholds_on_dev(
         if comb > best_g_score:
             best_g_score = comb
             best_g_thr = float(t)
-            best_g_f1 = ma
 
     # Per-label thresholds ONLY where dev support >= min_support (else fallback to global!)
     per_label = np.full(y_dev.shape[1], best_g_thr, dtype=np.float64)
@@ -182,7 +180,7 @@ def optimize_thresholds_on_dev(
         return 0.5 * float(m["micro_f1"]) + 0.5 * float(m["macro_f1"])
 
     opts = [("fixed_0.5", 0.5, m_05), ("global", best_g_thr, m_glob), ("per_label", per_label, m_per)]
-    chosen_mode, chosen_thr, chosen_metrics = max(opts, key=lambda x: _sel(x[2]))
+    chosen_mode, _chosen_thr, chosen_metrics = max(opts, key=lambda x: _sel(x[2]))
     return {
         "chosen_mode": chosen_mode,
         "global_threshold": round(best_g_thr, 3),
@@ -353,7 +351,11 @@ def train_transformer(
     """Fine-tune a Hugging Face encoder on GoEmotions (28-label BCEWithLogitsLoss) with safetensors."""
     import torch
     from torch.utils.data import DataLoader, Dataset
-    from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
+    from transformers import (
+        AutoModelForSequenceClassification,
+        AutoTokenizer,
+        get_linear_schedule_with_warmup,
+    )
 
     _seed_all(RANDOM_SEED)
     save_dir.mkdir(parents=True, exist_ok=True)
@@ -601,6 +603,29 @@ def predict_transformer_dir(model_dir: Path, texts: list[str], max_length: int =
     return np.vstack(outs).astype(np.float32), ms
 
 
+_BASELINE_HISTORICAL_SHA256 = "5ed67f9dd28cfa1ae609233f2b53724535ce7a566191ee006526f5b92bc765ad"
+
+
+def load_verified_baseline_bundle(
+    model_path: Path | None = None,
+    *,
+    expected_sha256: str = _BASELINE_HISTORICAL_SHA256,
+    allowed_roots: tuple[Path, ...] | None = None,
+) -> dict[str, Any]:
+    """Verify baseline SHA-256 BEFORE calling joblib.load (never deserializes untrusted bytes)."""
+    from src.models.registry import verify_artifact_file
+
+    target = model_path or (BASE_ART_DIR / "model.joblib")
+    roots = allowed_roots or (ART_BASE,)
+    canonical = verify_artifact_file(
+        target,
+        allowed_roots=roots,
+        expected_sha256=expected_sha256,
+        allowed_serializers=frozenset({".joblib"}),
+    )
+    return joblib.load(canonical)
+
+
 def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champion_tag: str, model_comparison_rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Run the GoEmotions clean sealed test evaluation (`5,311` rows) EXACTLY ONCE."""
     if RECEIPT_PATH.exists():
@@ -625,7 +650,7 @@ def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champio
     m_test["model_name"] = meta["model_name"]
     m_test["threshold_mode"] = mode
     m_test["metrics_at_0.5"] = m_test_05
-    m_test["test_rows_clean"] = int(len(te_y_int))
+    m_test["test_rows_clean"] = len(te_y_int)
     m_test["batch_inference_ms"] = round(ms_total, 2)
     m_test["rows_per_sec"] = int(len(te_y_int) / max(ms_total / 1000.0, 1e-6))
 
@@ -665,7 +690,7 @@ def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champio
     })
 
     # Also evaluate best traditional baseline on clean test in the same single pass for fair table!
-    base_bundle = joblib.load(BASE_ART_DIR / "model.joblib")
+    base_bundle = load_verified_baseline_bundle(BASE_ART_DIR / "model.joblib")
     Xte_b = base_bundle["vec_word"].transform(te_x)
     if base_bundle["vec_char"] is not None:
         Xte_b = hstack([Xte_b, base_bundle["vec_char"].transform(te_x)]).tocsr()
@@ -685,14 +710,26 @@ def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champio
     _atomic_json(RECEIPT_PATH, {
         "completed_at_utc": _utc_now(),
         "champion_tag": champion_tag,
-        "test_rows_clean": int(len(te_y_int)),
+        "test_rows_clean": len(te_y_int),
         "sealed_eval_count": 1,
     })
     _log("sealed_test", f"COMPLETED micro_f1={m_test['micro_f1']:.4f} macro_f1={m_test['macro_f1']:.4f} ap_macro={m_test['avg_precision_macro']:.4f} hamming={m_test['hamming_loss']:.5f}")
     return m_test
 
 
-def run_full_goemotions(*, include_roberta: bool = True) -> dict[str, Any]:
+from training._cli_common import (
+    TrainingAuthorization,
+    authorize_training,
+    require_training_authorization,
+)
+
+
+def run_full_goemotions(
+    *,
+    include_roberta: bool = True,
+    authorization: TrainingAuthorization | None = None,
+) -> dict[str, Any]:
+    require_training_authorization("goemotions_multilabel", authorization)
     _seed_all(RANDOM_SEED)
     ds = load_goemotions_splits()
     comp_rows: list[dict[str, Any]] = []
@@ -771,7 +808,7 @@ def run_full_goemotions(*, include_roberta: bool = True) -> dict[str, Any]:
             })
             if _score_meta(m_rb) > _score_meta(best_meta):
                 best_tag, best_dir, best_meta = "roberta_base", ROBERTA_ART_DIR, m_rb
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Optional RoBERTa challenger defers without aborting pipeline
             _log("roberta", f"DEFERRED due to {type(exc).__name__}: {str(exc)[:160]}")
 
     test_metrics = evaluate_sealed_test_once(ds, best_dir, best_tag, comp_rows)
@@ -779,4 +816,16 @@ def run_full_goemotions(*, include_roberta: bool = True) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    run_full_goemotions(include_roberta=("--no-roberta" not in sys.argv))
+    if "--confirm-training" not in sys.argv:
+        raise SystemExit(
+            "Blocked: direct GoEmotions pipeline execution requires explicit --confirm-training."
+        )
+    _auth = authorize_training(
+        "goemotions_multilabel",
+        confirm=True,
+        source="cli:goemotions_pipeline",
+    )
+    run_full_goemotions(
+        include_roberta=("--no-roberta" not in sys.argv),
+        authorization=_auth,
+    )

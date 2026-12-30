@@ -15,7 +15,11 @@ from src.models.risk_prediction import build_model_pipeline
 from src.training.evaluate import clip_probabilities
 from src.utils.config import load_yaml, resolve_path
 from src.utils.logging_utils import get_logger
-from src.utils.reproducibility import atomic_write_json, get_safe_cpu_threads, set_global_seed
+from src.utils.reproducibility import (
+    atomic_write_json,
+    get_safe_cpu_threads,
+    set_global_seed,
+)
 
 logger = get_logger("human_exe_ml.tune")
 optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -124,14 +128,14 @@ def tune_top_models(
         )
 
         if remaining > 0:
-            def objective(trial: optuna.Trial) -> float:
-                params = _suggest_params(trial, model_name, opt_cfg["search_spaces"])
+            def objective(trial: optuna.Trial, _model_name: str = model_name) -> float:
+                params = _suggest_params(trial, _model_name, opt_cfg["search_spaces"])
                 fold_rmses: list[float] = []
                 for step, f in enumerate(unique_folds):
                     val_mask = folds == f
                     tr_mask = ~val_mask
                     pipe = build_model_pipeline(
-                        model_name=model_name,
+                        model_name=_model_name,
                         num_cols=num_cols,
                         cat_cols=cat_cols,
                         seed=seed + f,

@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import itertools
 import json
 import math
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ import numpy as np
 import optuna
 import pandas as pd
 import psutil
+import xgboost as xgb
 from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from scipy.optimize import minimize
@@ -42,16 +44,15 @@ from sklearn.metrics import (
     confusion_matrix,
     f1_score,
     log_loss,
+    precision_recall_curve,
     precision_score,
     recall_score,
     roc_auc_score,
     roc_curve,
-    precision_recall_curve,
 )
 from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-import xgboost as xgb
 
 from src.features.cpc18_behavioral import compute_cpc18_extended_features
 from src.features.cpc18_combined import (
@@ -80,6 +81,11 @@ from src.recovery.resume_planner import (
     EXPECTED_SCREEN_PREDS,
     validate_cache_readonly,
 )
+from training._cli_common import (
+    TrainingAuthorization,
+    authorize_training,
+    require_training_authorization,
+)
 
 ML_ROOT = Path(__file__).resolve().parent.parent
 RAW_CSV = ML_ROOT / "data" / "external" / "cpc18" / "all_cpc18_raw_data.csv"
@@ -101,7 +107,7 @@ RANDOM_SEED = 42
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _sha256(path: Path) -> str:
@@ -138,7 +144,7 @@ def _ece(y_true: np.ndarray, y_prob: np.ndarray, n_bins: int = 15) -> float:
     edges = np.linspace(0.0, 1.0, n_bins + 1)
     ece = 0.0
     n = len(y)
-    for lo, hi in zip(edges[:-1], edges[1:]):
+    for lo, hi in itertools.pairwise(edges):
         mask = (p >= lo) & (p < hi if hi < 1.0 else p <= hi)
         if np.any(mask):
             ece += (float(np.sum(mask)) / n) * abs(float(np.mean(p[mask])) - float(np.mean(y[mask])))
@@ -199,7 +205,7 @@ def compute_all_metrics(
         out["macro_user_log_loss"] = round(float(np.mean(u_ll)), 6)
         out["macro_user_accuracy"] = round(float(np.mean(u_acc)), 6)
         out["macro_user_brier"] = round(float(np.mean(u_brier)), 6)
-        out["n_users"] = int(len(u_ll))
+        out["n_users"] = len(u_ll)
     return out
 
 
@@ -890,7 +896,7 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
         oof_lgb[va_i] = m.predict_proba(X_tr[va_i])[:, 1].astype(np.float32)
         best_iters_lgb.append(int(m.best_iteration_))
     oof_dict["lightgbm"] = oof_lgb
-    lgb_iters = int(round(np.mean(best_iters_lgb) * 1.1))
+    lgb_iters = round(np.mean(best_iters_lgb) * 1.1)
     t0 = time.perf_counter()
     m_lgb_full = LGBMClassifier(n_estimators=lgb_iters, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1, **best_params["lightgbm"])
     m_lgb_full.fit(X_tr, y_tr)
@@ -917,7 +923,7 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
         oof_xgb[va_i] = m.predict_proba(X_tr[va_i])[:, 1].astype(np.float32)
         best_iters_xgb.append(int(m.best_iteration))
     oof_dict["xgboost"] = oof_xgb
-    xgb_iters = int(round(np.mean(best_iters_xgb) * 1.1))
+    xgb_iters = round(np.mean(best_iters_xgb) * 1.1)
     t0 = time.perf_counter()
     m_xgb_full = xgb.XGBClassifier(
         n_estimators=xgb_iters, objective="binary:logistic", eval_metric="logloss",
@@ -948,7 +954,7 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
         oof_cb[va_i] = m.predict_proba(X_tr[va_i])[:, 1].astype(np.float32)
         best_iters_cb.append(int(m.get_best_iteration()))
     oof_dict["catboost"] = oof_cb
-    cb_iters = int(round(np.mean(best_iters_cb) * 1.1))
+    cb_iters = round(np.mean(best_iters_cb) * 1.1)
     t0 = time.perf_counter()
     m_cb_full = CatBoostClassifier(
         iterations=cb_iters, loss_function="Logloss", eval_metric="Logloss",
@@ -1432,7 +1438,7 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
     step_pr = max(1, len(pr_all) // 400)
     edges_cal = np.linspace(0.0, 1.0, 16)
     cal_bins = []
-    for lo, hi in zip(edges_cal[:-1], edges_cal[1:]):
+    for lo, hi in itertools.pairwise(edges_cal):
         mk = (p_te >= lo) & (p_te < hi if hi < 1.0 else p_te <= hi)
         if np.any(mk):
             cal_bins.append({
@@ -1535,7 +1541,7 @@ def _generate_plots(
     # 6. Calibration curve
     edges = np.linspace(0.0, 1.0, 16)
     xs, ys = [], []
-    for lo, hi in zip(edges[:-1], edges[1:]):
+    for lo, hi in itertools.pairwise(edges):
         mk = (p_te >= lo) & (p_te < hi if hi < 1.0 else p_te <= hi)
         if np.any(mk):
             xs.append(float(np.mean(p_te[mk])))
@@ -1557,7 +1563,12 @@ def _generate_plots(
     fig.tight_layout(); fig.savefig(FIG_DIR / "feature_importance.png", dpi=140); plt.close(fig)
 
 
-def run_full_pipeline(force: bool = False) -> dict[str, Any]:
+def run_full_pipeline(
+    force: bool = False,
+    *,
+    authorization: TrainingAuthorization | None = None,
+) -> dict[str, Any]:
+    require_training_authorization("cpc18_individual_risky_choice", authorization)
     t_total = time.perf_counter()
     REP_DIR.mkdir(parents=True, exist_ok=True)
     res_check = run_resource_checks(CKPT_DIR, db_path=OPTUNA_DB if OPTUNA_DB.exists() else None)
@@ -1592,7 +1603,7 @@ def run_full_pipeline(force: bool = False) -> dict[str, Any]:
 
             active_stages = ("MODEL_SCREENING", "FEATURE_ABLATION")
             _mark(active_stages, "RUNNING")
-            df_screen, df_abl = stage_screen_and_ablate(meta, force=force)
+            _df_screen, df_abl = stage_screen_and_ablate(meta, force=force)
             _mark(active_stages, "COMPLETED")
 
             active_stages = ("LIGHTGBM_TUNING", "XGBOOST_TUNING", "CATBOOST_TUNING", "FINAL_REFIT")
@@ -1622,4 +1633,13 @@ def run_full_pipeline(force: bool = False) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    run_full_pipeline(force=("--force" in sys.argv))
+    if "--confirm-training" not in sys.argv:
+        raise SystemExit(
+            "Blocked: direct CPC18 pipeline execution requires explicit --confirm-training."
+        )
+    _auth = authorize_training(
+        "cpc18_individual_risky_choice",
+        confirm=True,
+        source="cli:cpc18_pipeline",
+    )
+    run_full_pipeline(force=("--force" in sys.argv), authorization=_auth)
