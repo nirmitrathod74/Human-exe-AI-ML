@@ -16,7 +16,9 @@ ML_ROOT = Path(__file__).resolve().parent.parent
 @pytest.fixture(autouse=True)
 def forbid_optimizer(monkeypatch: pytest.MonkeyPatch) -> None:
     def _blocked(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("scipy.optimize.minimize is strictly forbidden in Issue 07 tests")
+        raise AssertionError(
+            "scipy.optimize.minimize is strictly forbidden in Issue 07 tests"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _blocked)
 

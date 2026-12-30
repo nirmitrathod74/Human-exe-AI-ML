@@ -37,6 +37,8 @@ def build_personality_router(state: dict[str, Any]) -> APIRouter:
                 strict_item_ids=True,
             )
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=redact_text(str(exc), max_len=160)) from exc
+            raise HTTPException(
+                status_code=422, detail=redact_text(str(exc), max_len=160)
+            ) from exc
 
     return router

@@ -35,7 +35,9 @@ def check_readiness(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
 
     return {
         "task": cfg["task_name"],
-        "status": "TRAINING_PIPELINE_READY" if data_ready else "AWAITING_CONSENTED_USER_DATA",
+        "status": "TRAINING_PIPELINE_READY"
+        if data_ready
+        else "AWAITING_CONSENTED_USER_DATA",
         "software_ready": True,
         "data_ready": data_ready,
         "dataset_stats": stats,
@@ -84,12 +86,16 @@ def evaluate(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_base_parser("HBD-1 Personalized Choice ML Entry Point", DEFAULT_CONFIG)
+    parser = build_base_parser(
+        "HBD-1 Personalized Choice ML Entry Point", DEFAULT_CONFIG
+    )
     args = parser.parse_args(argv)
     validate_cli_flags(args)
 
     if args.train:
-        auth = authorize_training(TASK_NAME, confirm=True, source="cli:train_personalized")
+        auth = authorize_training(
+            TASK_NAME, confirm=True, source="cli:train_personalized"
+        )
         run_training(args.config, resume=args.resume, authorization=auth)
         return 0
     if args.evaluate:

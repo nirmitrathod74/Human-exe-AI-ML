@@ -81,7 +81,9 @@ def score_questionnaire(
                 raise ValueError(
                     f"Response for {it.item_id!r} ({fval}) outside scale [{spec.min_value}, {spec.max_value}]"
                 )
-            scored = (spec.max_value + spec.min_value - fval) if it.reverse_keyed else fval
+            scored = (
+                (spec.max_value + spec.min_value - fval) if it.reverse_keyed else fval
+            )
             scored_vals.append(scored)
 
         completion = len(scored_vals) / len(items)

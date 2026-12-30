@@ -36,7 +36,9 @@ def forbid_optimizer_execution(monkeypatch: pytest.MonkeyPatch) -> None:
     """Hard-fail if any test attempts to invoke scipy.optimize.minimize."""
 
     def _blocked(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("scipy.optimize.minimize is strictly forbidden in Issue 06 audit tests")
+        raise AssertionError(
+            "scipy.optimize.minimize is strictly forbidden in Issue 06 audit tests"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _blocked)
 
@@ -45,11 +47,11 @@ def _compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]
     y = np.asarray(y_true, dtype=np.float64)
     p = np.asarray(y_pred, dtype=np.float64)
     resid = y - p
-    mse = float(np.mean(resid ** 2))
+    mse = float(np.mean(resid**2))
     rmse = float(math.sqrt(mse))
     mae = float(np.mean(np.abs(resid)))
     bias = float(np.mean(p - y))
-    ss_res = float(np.sum(resid ** 2))
+    ss_res = float(np.sum(resid**2))
     ss_tot = float(np.sum((y - np.mean(y)) ** 2))
     r2 = float(1.0 - ss_res / ss_tot)
     p_clip = np.clip(p, 1e-15, 1.0 - 1e-15)
@@ -67,7 +69,10 @@ def test_metrics_match_hand_calculation() -> None:
     expected_mae = (0.2 + 0.0 + 0.3) / 3.0
     expected_bias = (0.2 + 0.0 - 0.3) / 3.0
     expected_r2 = 1.0 - (0.13 / 0.5)
-    expected_fce = -(math.log(0.8) + 0.5 * math.log(0.5) + 0.5 * math.log(0.5) + math.log(0.7)) / 3.0
+    expected_fce = (
+        -(math.log(0.8) + 0.5 * math.log(0.5) + 0.5 * math.log(0.5) + math.log(0.7))
+        / 3.0
+    )
 
     assert math.isclose(m["mse"], expected_mse, abs_tol=1e-12)
     assert math.isclose(m["rmse"], expected_rmse, abs_tol=1e-12)
@@ -99,9 +104,15 @@ def test_historical_test_prediction_alignment_and_metrics() -> None:
             ref_df = df.sort_values("csv_row_index").reset_index(drop=True)
         else:
             cur = df.sort_values("csv_row_index").reset_index(drop=True)
-            assert np.array_equal(cur["csv_row_index"].to_numpy(), ref_df["csv_row_index"].to_numpy())
-            assert np.array_equal(cur["group_id"].to_numpy(), ref_df["group_id"].to_numpy())
-            assert np.allclose(cur["y_true"].to_numpy(), ref_df["y_true"].to_numpy(), atol=1e-12)
+            assert np.array_equal(
+                cur["csv_row_index"].to_numpy(), ref_df["csv_row_index"].to_numpy()
+            )
+            assert np.array_equal(
+                cur["group_id"].to_numpy(), ref_df["group_id"].to_numpy()
+            )
+            assert np.allclose(
+                cur["y_true"].to_numpy(), ref_df["y_true"].to_numpy(), atol=1e-12
+            )
 
         m = _compute_metrics(df["y_true"].to_numpy(), df["y_pred"].to_numpy())
         assert abs(m["rmse"] - exp_rmse) < 1e-6
@@ -136,7 +147,9 @@ def test_feature_formulas_hand_calculated_and_duplicates_documented() -> None:
     # Distribution format is (probability, payoff)
     dist_a = [(1.0, 10.0)]
     dist_b = [(0.5, -10.0), (0.5, 30.0)]
-    feats = compute_pair_features_v2(dist_a, dist_b, context={"Feedback": 1, "Amb": 0}, feature_level="F4")
+    feats = compute_pair_features_v2(
+        dist_a, dist_b, context={"Feedback": 1, "Amb": 0}, feature_level="F4"
+    )
 
     assert math.isclose(feats["A_ev"], 10.0, abs_tol=1e-9)
     assert math.isclose(feats["B_ev"], 10.0, abs_tol=1e-9)
@@ -155,9 +168,13 @@ def test_feature_formulas_hand_calculated_and_duplicates_documented() -> None:
     pb = np.array([0.5, 0.5])
     assert math.isclose(weighted_quantile(xb, pb, 0.25), -10.0, abs_tol=1e-9)
     assert math.isclose(weighted_quantile(xb, pb, 0.75), 30.0, abs_tol=1e-9)
-    assert math.isclose(lower_tail_expected_shortfall(xb, pb, 0.25), -10.0, abs_tol=1e-9)
+    assert math.isclose(
+        lower_tail_expected_shortfall(xb, pb, 0.25), -10.0, abs_tol=1e-9
+    )
     # Linear CPT (alpha=beta=lam=gamma=1) must equal EV exactly
-    assert math.isclose(cpt_utility(xb, pb, alpha=1.0, beta=1.0, lam=1.0, gamma=1.0), 10.0, abs_tol=1e-9)
+    assert math.isclose(
+        cpt_utility(xb, pb, alpha=1.0, beta=1.0, lam=1.0, gamma=1.0), 10.0, abs_tol=1e-9
+    )
 
     # Verify all 4 exact duplicate pairs flagged in the saved F4 dev parquet
     f4_df = pd.read_parquet(PHASE2_DIR / "choices13k_features_v2_F4.parquet")
@@ -184,7 +201,7 @@ def test_ensemble_simplex_constraints_and_analytical_gradient() -> None:
 
     def loss(vec: np.ndarray) -> float:
         r = X @ vec - y
-        return float(np.mean(r ** 2))
+        return float(np.mean(r**2))
 
     grad_analytical = (2.0 / n) * (X.T @ (X @ w - y))
     eps = 1e-6
@@ -215,8 +232,21 @@ def test_cpc18_partition_isolation_and_feature_eligibility() -> None:
     assert len(train_s & test_s) == 0
     assert len(val_s & test_s) == 0
 
-    elig = pd.read_csv(DATASETS_REPORT_DIR / "CPC18_FEATURE_ELIGIBILITY.csv").set_index("column")
-    forbidden_current = ["B", "Button", "Payoff", "Forgone", "RT", "Apay", "Bpay", "SubjID", "GameID", "Set"]
+    elig = pd.read_csv(DATASETS_REPORT_DIR / "CPC18_FEATURE_ELIGIBILITY.csv").set_index(
+        "column"
+    )
+    forbidden_current = [
+        "B",
+        "Button",
+        "Payoff",
+        "Forgone",
+        "RT",
+        "Apay",
+        "Bpay",
+        "SubjID",
+        "GameID",
+        "Set",
+    ]
     for col in forbidden_current:
         assert bool(elig.loc[col, "eligible_before_decision"]) is False
 
@@ -227,20 +257,40 @@ def test_cpc18_partition_isolation_and_feature_eligibility() -> None:
 
 
 def test_goemotions_multilabel_structure_and_clean_manifest() -> None:
-    emotions = (GOEMOTIONS_DIR / "emotions.txt").read_text(encoding="utf-8").strip().splitlines()
+    emotions = (
+        (GOEMOTIONS_DIR / "emotions.txt")
+        .read_text(encoding="utf-8")
+        .strip()
+        .splitlines()
+    )
     assert len(emotions) == 28
 
-    train_df = pd.read_csv(GOEMOTIONS_DIR / "train.tsv", sep="\t", header=None, names=["text", "labels", "id"])
+    train_df = pd.read_csv(
+        GOEMOTIONS_DIR / "train.tsv",
+        sep="\t",
+        header=None,
+        names=["text", "labels", "id"],
+    )
     assert len(train_df) == 43410
     label_counts = train_df["labels"].astype(str).apply(lambda s: len(s.split(",")))
     assert bool((label_counts > 1).any())
     all_ids = {int(tok) for s in train_df["labels"].astype(str) for tok in s.split(",")}
     assert all_ids.issubset(set(range(28)))
 
-    clean_manifest = json.loads((DATASETS_REPORT_DIR / "goemotions_clean_eval_manifest.json").read_text(encoding="utf-8"))
+    clean_manifest = json.loads(
+        (DATASETS_REPORT_DIR / "goemotions_clean_eval_manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
     assert clean_manifest["train_rows"] == 43410
-    assert clean_manifest["dev_rows_no_train_norm_overlap"] <= clean_manifest["dev_rows_original"]
-    assert clean_manifest["test_rows_no_train_or_dev_norm_overlap"] <= clean_manifest["test_rows_original"]
+    assert (
+        clean_manifest["dev_rows_no_train_norm_overlap"]
+        <= clean_manifest["dev_rows_original"]
+    )
+    assert (
+        clean_manifest["test_rows_no_train_or_dev_norm_overlap"]
+        <= clean_manifest["test_rows_original"]
+    )
 
 
 def test_optimization_reports_all_present() -> None:
@@ -258,4 +308,6 @@ def test_optimization_reports_all_present() -> None:
     ]
     for name in required:
         path = OPT_REPORT_DIR / name
-        assert path.exists() and path.stat().st_size > 100, f"Missing or empty report: {name}"
+        assert path.exists() and path.stat().st_size > 100, (
+            f"Missing or empty report: {name}"
+        )

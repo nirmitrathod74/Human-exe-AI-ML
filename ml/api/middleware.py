@@ -104,21 +104,29 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 host = fwd.split(",")[0].strip()
         return f"ip:{host}", self.cfg.rate_limit_public_per_min
 
-    def _finalize_response(self, request: Request, response: Response, rid: str, start_ns: int) -> Response:
+    def _finalize_response(
+        self, request: Request, response: Response, rid: str, start_ns: int
+    ) -> Response:
         duration_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000.0, 3)
         route = _normalized_route(request)
         if self.enable_metrics:
             self.metrics.record_http_request(response.status_code, duration_ms)
 
         hdrs: dict[str, str] = {}
-        apply_security_headers(hdrs, rid, path=request.url.path, enable_hsts=self.cfg.enable_hsts)
+        apply_security_headers(
+            hdrs, rid, path=request.url.path, enable_hsts=self.cfg.enable_hsts
+        )
         for k, v in hdrs.items():
             response.headers[k] = v
 
         # Avoid flooding logs with high-frequency liveness probes unless slow or failing
         is_slow = duration_ms >= self.slow_request_ms
         if route not in ("/live",) or is_slow or response.status_code >= 400:
-            lvl = "WARNING" if is_slow else ("ERROR" if response.status_code >= 500 else "INFO")
+            lvl = (
+                "WARNING"
+                if is_slow
+                else ("ERROR" if response.status_code >= 500 else "INFO")
+            )
             log_event(
                 "http_request_completed",
                 level=lvl,
@@ -135,7 +143,11 @@ class SecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
         # Only honor client-supplied X-Request-ID when an explicitly trusted gateway is configured.
         # Untrusted public clients ALWAYS receive a fresh server-generated UUID hex to prevent log PII injection.
-        raw_hdr = request.headers.get("x-request-id") if self.cfg.trust_request_id_header else None
+        raw_hdr = (
+            request.headers.get("x-request-id")
+            if self.cfg.trust_request_id_header
+            else None
+        )
         rid = validate_or_generate_request_id(raw_hdr)
         request.state.request_id = rid
         token = set_request_id(rid)
@@ -182,7 +194,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                     return self._finalize_response(request, resp, rid, start_ns)
 
             # Rate limiting (exempts /health, /live, /ready so orchestration probes aren't starved)
-            if self.cfg.rate_limit_enabled and request.url.path not in _EXEMPT_RATE_LIMIT_PATHS:
+            if (
+                self.cfg.rate_limit_enabled
+                and request.url.path not in _EXEMPT_RATE_LIMIT_PATHS
+            ):
                 bucket_key, limit = self._client_key(request)
                 allowed, retry_after = self.rate_limiter.check(bucket_key, limit)
                 if not allowed:

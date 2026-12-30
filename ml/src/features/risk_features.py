@@ -64,7 +64,7 @@ def _compute_gamble_features_from_arrays(
     """Compute distribution-level features from already-consolidated (x, p) arrays."""
     ev = float(np.sum(p * x))
     diff = x - ev
-    var = float(np.sum(p * (diff ** 2)))
+    var = float(np.sum(p * (diff**2)))
     # Clamp tiny negative numerical artifacts to zero
     var = max(0.0, var)
     std = math.sqrt(var)
@@ -100,7 +100,7 @@ def _compute_gamble_features_from_arrays(
         kurtosis = 0.0
         moments_undefined = 1.0
 
-    p_best = float(p[-1])   # x is sorted ascending
+    p_best = float(p[-1])  # x is sorted ascending
     p_worst = float(p[0])
 
     # Downside risk relative to zero: sqrt(sum(p * min(x, 0)^2)) and upside potential
@@ -155,8 +155,10 @@ def compute_gamble_features(
 
 
 def _check_fosd(
-    xa: np.ndarray, pa: np.ndarray,
-    xb: np.ndarray, pb: np.ndarray,
+    xa: np.ndarray,
+    pa: np.ndarray,
+    xb: np.ndarray,
+    pb: np.ndarray,
     tol: float = 1e-9,
 ) -> tuple[float, float]:
     """Check first-order stochastic dominance on the exact union of outcome supports.

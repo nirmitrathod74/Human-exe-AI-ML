@@ -49,7 +49,9 @@ def _validate_gamble_distribution(
     return issues
 
 
-def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[str, Any]:
+def validate_choices13k(
+    config_path: str | Path = "configs/data.yaml",
+) -> dict[str, Any]:
     """Run comprehensive validation checks on raw Choices13K CSV and JSON."""
     cfg = load_yaml(config_path)
     raw_dir = resolve_path(cfg["dataset"]["raw_dir"])
@@ -87,20 +89,28 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
     missing_records = []
     for col in actual_cols:
         n_miss = int(df[col].isna().sum())
-        missing_records.append({
-            "column": col,
-            "dtype": str(df[col].dtype),
-            "missing_count": n_miss,
-            "missing_pct": round(100.0 * n_miss / max(1, len(df)), 4),
-            "nunique": int(df[col].nunique(dropna=True)),
-        })
+        missing_records.append(
+            {
+                "column": col,
+                "dtype": str(df[col].dtype),
+                "missing_count": n_miss,
+                "missing_pct": round(100.0 * n_miss / max(1, len(df)), 4),
+                "nunique": int(df[col].nunique(dropna=True)),
+            }
+        )
     missing_df = pd.DataFrame(missing_records)
     missing_df.to_csv(reports_dir / "missing_values.csv", index=False)
 
     # Duplicates
     dup_exact = df[actual_cols].duplicated(keep=False)
-    dup_problem = df[problem_col].duplicated(keep=False) if problem_col in df.columns else pd.Series(False, index=df.index)
-    dup_sel_cols = ["csv_row_index"] + [c for c in [problem_col, feedback_col, "bRate"] if c in df.columns]
+    dup_problem = (
+        df[problem_col].duplicated(keep=False)
+        if problem_col in df.columns
+        else pd.Series(False, index=df.index)
+    )
+    dup_sel_cols = ["csv_row_index"] + [
+        c for c in [problem_col, feedback_col, "bRate"] if c in df.columns
+    ]
     dup_records = df.loc[dup_exact | dup_problem, dup_sel_cols].copy()
     dup_records["is_exact_row_dup"] = dup_exact.loc[dup_records.index].values
     dup_records["is_dup_problem_id"] = dup_problem.loc[dup_records.index].values
@@ -111,13 +121,22 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
 
     # Infinite values in numeric columns
     num_cols = df[actual_cols].select_dtypes(include=[np.number]).columns.tolist()
-    inf_counts = {c: int(np.isinf(df[c].to_numpy(dtype=float, na_value=np.nan)).sum()) for c in num_cols}
+    inf_counts = {
+        c: int(np.isinf(df[c].to_numpy(dtype=float, na_value=np.nan)).sum())
+        for c in num_cols
+    }
     inf_counts_nonzero = {k: v for k, v in inf_counts.items() if v > 0}
 
     # Categorical summaries
     cat_summary: dict[str, list[Any]] = {}
     for c in actual_cols:
-        if df[c].dtype == "object" or c in {"LotShapeB", "Corr", "Amb", feedback_col, "Block"}:
+        if df[c].dtype == "object" or c in {
+            "LotShapeB",
+            "Corr",
+            "Amb",
+            feedback_col,
+            "Block",
+        }:
             vals = df[c].dropna().unique().tolist()
             if len(vals) <= 30:
                 cat_summary[c] = sorted(vals, key=lambda x: str(x))
@@ -149,7 +168,11 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
         for pcol in ("pHa", "pHb"):
             if hasattr(row, pcol):
                 pv = getattr(row, pcol)
-                if pd.notna(pv) and (not math.isfinite(float(pv)) or float(pv) < -prob_bound_tol or float(pv) > 1.0 + prob_bound_tol):
+                if pd.notna(pv) and (
+                    not math.isfinite(float(pv))
+                    or float(pv) < -prob_bound_tol
+                    or float(pv) > 1.0 + prob_bound_tol
+                ):
                     reasons.append(f"invalid_{pcol}_{pv}")
 
         # JSON alignment check (keyed by CSV row index)
@@ -159,21 +182,27 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
         elif not isinstance(entry, dict):
             reasons.append("json_entry_not_dict")
         else:
-            a_issues = _validate_gamble_distribution(entry.get("A"), "A", prob_bound_tol, prob_sum_tol)
-            b_issues = _validate_gamble_distribution(entry.get("B"), "B", prob_bound_tol, prob_sum_tol)
+            a_issues = _validate_gamble_distribution(
+                entry.get("A"), "A", prob_bound_tol, prob_sum_tol
+            )
+            b_issues = _validate_gamble_distribution(
+                entry.get("B"), "B", prob_bound_tol, prob_sum_tol
+            )
             reasons.extend(a_issues)
             reasons.extend(b_issues)
             if not a_issues and not b_issues:
                 valid_json_alignments += 1
 
         if reasons:
-            rejected_rows.append({
-                "csv_row_index": int(row.csv_row_index),
-                "problem": getattr(row, problem_col, None),
-                "bRate": brate,
-                "n": n_val,
-                "rejection_reasons": ";".join(reasons),
-            })
+            rejected_rows.append(
+                {
+                    "csv_row_index": int(row.csv_row_index),
+                    "problem": getattr(row, problem_col, None),
+                    "bRate": brate,
+                    "n": n_val,
+                    "rejection_reasons": ";".join(reasons),
+                }
+            )
 
     rejected_df = pd.DataFrame(
         rejected_rows,
@@ -214,7 +243,9 @@ def validate_choices13k(config_path: str | Path = "configs/data.yaml") -> dict[s
         },
         "rejected_rows_count": len(rejected_rows),
         "valid_rows_count": len(df) - len(rejected_rows),
-        "schema_ok": len(rejected_rows) == 0 and len(missing_cols) == 0 and valid_json_alignments == len(df),
+        "schema_ok": len(rejected_rows) == 0
+        and len(missing_cols) == 0
+        and valid_json_alignments == len(df),
     }
 
     atomic_write_json(reports_dir / "data_validation.json", validation_report)

@@ -83,7 +83,9 @@ def parse_timezone_aware_iso(iso_ts: str) -> datetime:
         raise ValueError("Timestamp must be a non-empty ISO-8601 string.")
     dt = datetime.fromisoformat(iso_ts.strip())
     if dt.tzinfo is None:
-        raise ValueError(f"Timestamp must be timezone-aware (UTC offset or 'Z'): {iso_ts!r}")
+        raise ValueError(
+            f"Timestamp must be timezone-aware (UTC offset or 'Z'): {iso_ts!r}"
+        )
     return dt.astimezone(UTC)
 
 
@@ -97,8 +99,14 @@ def compute_recency_weight(
     Rejects invalid half_life_days (<= 0 or non-finite), invalid/naive timestamps,
     and negative ages (timestamps in the future relative to ref_dt).
     """
-    if isinstance(half_life_days, bool) or not math.isfinite(float(half_life_days)) or float(half_life_days) <= 0.0:
-        raise ValueError(f"half_life_days must be a finite positive number, got {half_life_days!r}")
+    if (
+        isinstance(half_life_days, bool)
+        or not math.isfinite(float(half_life_days))
+        or float(half_life_days) <= 0.0
+    ):
+        raise ValueError(
+            f"half_life_days must be a finite positive number, got {half_life_days!r}"
+        )
     dt = parse_timezone_aware_iso(iso_ts)
     if ref_dt is None:
         now = datetime.now(UTC)
@@ -108,7 +116,9 @@ def compute_recency_weight(
         now = ref_dt.astimezone(UTC)
     age_days = (now - dt).total_seconds() / 86400.0
     if age_days < -1e-6:
-        raise ValueError(f"Negative decision age is invalid (future timestamp): age_days={age_days:.6f}")
+        raise ValueError(
+            f"Negative decision age is invalid (future timestamp): age_days={age_days:.6f}"
+        )
     age_days = max(0.0, age_days)
     return float(math.exp(-math.log(2.0) * age_days / float(half_life_days)))
 
@@ -123,7 +133,9 @@ def _age_days(iso_ts: str, ref_dt: datetime | None = None) -> float:
         now = ref_dt.astimezone(UTC)
     age = (now - dt).total_seconds() / 86400.0
     if age < -1e-6:
-        raise ValueError(f"Negative decision age is invalid (future timestamp): age_days={age:.6f}")
+        raise ValueError(
+            f"Negative decision age is invalid (future timestamp): age_days={age:.6f}"
+        )
     return max(0.0, age)
 
 
@@ -159,8 +171,12 @@ class PersonalizedChoiceEngineV2:
         # Strictly isolated per-user state
         self._consents: dict[str, ConsentState] = {}
         self._priors: dict[str, np.ndarray] = {}
-        self._decisions: dict[str, dict[str, DecisionRecordV2]] = {}  # uid -> {decision_id: record}
-        self._revisions: dict[str, list[DecisionRecordV2]] = {}        # uid -> revision audit log
+        self._decisions: dict[
+            str, dict[str, DecisionRecordV2]
+        ] = {}  # uid -> {decision_id: record}
+        self._revisions: dict[
+            str, list[DecisionRecordV2]
+        ] = {}  # uid -> revision audit log
         self._adjustments: dict[str, np.ndarray] = {}
         self._active_version: dict[str, int] = {}
         self._history: dict[str, list[UserVersionSnapshotV2]] = {}
@@ -175,7 +191,9 @@ class PersonalizedChoiceEngineV2:
         return self._consents.get(uid, ConsentState())
 
     # ---------- Preferences (explicit profile update, never mutated by predict) ----------
-    def update_questionnaire_prior(self, uid: str, stated_weights: Mapping[str, float]) -> None:
+    def update_questionnaire_prior(
+        self, uid: str, stated_weights: Mapping[str, float]
+    ) -> None:
         prior = np.zeros(len(self.dimensions), dtype=np.float64)
         for i, dim in enumerate(self.dimensions):
             val = stated_weights.get(dim)
@@ -209,9 +227,17 @@ class PersonalizedChoiceEngineV2:
 
     def get_status(self, uid: str) -> dict[str, Any]:
         active = self.get_active_decisions(uid)
-        n_elig = sum(1 for d in active if d.actual_choice in ("A", "B") and not d.assistance_shown and d.personal_training_consent)
+        n_elig = sum(
+            1
+            for d in active
+            if d.actual_choice in ("A", "B")
+            and not d.assistance_shown
+            and d.personal_training_consent
+        )
         if n_elig == 0:
-            state = COLD_START_QUESTIONNAIRE if uid in self._priors else COLD_START_NO_DATA
+            state = (
+                COLD_START_QUESTIONNAIRE if uid in self._priors else COLD_START_NO_DATA
+            )
         elif n_elig < self.limited_evidence_threshold:
             state = COLD_START_LIMITED
         elif uid in self._heldout_validated:
@@ -225,7 +251,12 @@ class PersonalizedChoiceEngineV2:
             acc = float(np.mean([r["correct"] for r in preq]))
             brier = float(np.mean([r["brier"] for r in preq]))
             ll = float(np.mean([r["log_loss"] for r in preq]))
-            preq_summary = {"n_predictions": len(preq), "accuracy": round(acc, 4), "brier_score": round(brier, 4), "log_loss": round(ll, 4)}
+            preq_summary = {
+                "n_predictions": len(preq),
+                "accuracy": round(acc, 4),
+                "brier_score": round(brier, 4),
+                "log_loss": round(ll, 4),
+            }
 
         return {
             "pseudonymous_user_id": uid,
@@ -248,7 +279,9 @@ class PersonalizedChoiceEngineV2:
         """Pure prediction — NEVER mutates user profile, priors, or model state."""
         pair = compute_option_diff(option_a_features, option_b_features)
         if int(np.sum(pair.observed_mask)) < self.min_observed_dimensions:
-            raise ValueError("Insufficient observed behavioural dimensions to generate a prediction.")
+            raise ValueError(
+                "Insufficient observed behavioural dimensions to generate a prediction."
+            )
 
         status = self.get_status(uid)
         state = status["cold_start_state"]
@@ -263,7 +296,9 @@ class PersonalizedChoiceEngineV2:
         else:
             # No double-counting: fitted delta is anchored to (prior - global_weights) via L2 regularization,
             # so effective_weights = global_weights + delta smoothly transitions from prior -> MLE.
-            delta = self._adjustments.get(uid, np.zeros(len(self.dimensions), dtype=np.float64))
+            delta = self._adjustments.get(
+                uid, np.zeros(len(self.dimensions), dtype=np.float64)
+            )
             w = self.global_weights + delta
             output_type = (
                 "personalized_validated_probability"
@@ -290,11 +325,16 @@ class PersonalizedChoiceEngineV2:
         user_consent = self.get_consent(uid)
         active = self.get_active_decisions(uid)
         elig = [
-            d for d in active
+            d
+            for d in active
             if d.actual_choice in ("A", "B")
             and not d.assistance_shown
             and d.personal_training_consent
-            and (user_consent.personal_training if uid in self._consents else d.personal_training_consent)
+            and (
+                user_consent.personal_training
+                if uid in self._consents
+                else d.personal_training_consent
+            )
         ]
 
         if not elig:
@@ -340,12 +380,16 @@ class PersonalizedChoiceEngineV2:
             z = np.clip(X @ (g_w + delta), -30.0, 30.0)
             loss_vec = np.logaddexp(0.0, z) - y * z
             diff_prior = delta - prior_adj
-            loss = float(np.sum(sw * loss_vec) + 0.5 * l2 * np.dot(diff_prior, diff_prior))
+            loss = float(
+                np.sum(sw * loss_vec) + 0.5 * l2 * np.dot(diff_prior, diff_prior)
+            )
             p = expit(z)
             grad = X.T @ (sw * (p - y)) + l2 * diff_prior
             return loss, grad
 
-        init = self._adjustments.get(uid, np.zeros(len(self.dimensions), dtype=np.float64)).copy()
+        init = self._adjustments.get(
+            uid, np.zeros(len(self.dimensions), dtype=np.float64)
+        ).copy()
         res = minimize(obj, init, jac=True, method="L-BFGS-B")
         if not res.success or not np.all(np.isfinite(res.x)):
             return {"updated": False, "reason": "optimizer_failed_kept_previous_model"}
@@ -368,32 +412,51 @@ class PersonalizedChoiceEngineV2:
         )
         self._history.setdefault(uid, []).append(snap)
         self._active_version[uid] = next_v
-        return {"updated": True, "active_version": next_v, "evidence_count": len(elig), "effective_l2": round(l2, 4)}
+        return {
+            "updated": True,
+            "active_version": next_v,
+            "evidence_count": len(elig),
+            "effective_l2": round(l2, 4),
+        }
 
     # ---------- Decision Submission (Idempotent + Prediction-Before-Update) ----------
     def submit_decision(self, rec: DecisionRecordV2) -> dict[str, Any]:
         uid = rec.pseudonymous_user_id
         if rec.actual_choice not in ("A", "B", "SKIPPED"):
-            return {"accepted": False, "duplicate": False, "updated": False, "reason": "invalid_choice"}
+            return {
+                "accepted": False,
+                "duplicate": False,
+                "updated": False,
+                "reason": "invalid_choice",
+            }
         parse_timezone_aware_iso(rec.choice_timestamp)
         user_store = self._decisions.setdefault(uid, {})
 
         # Strict idempotency check
         if rec.decision_id in user_store:
-            return {"accepted": False, "duplicate": True, "reason": "duplicate_decision_id", "active_version": self.get_active_version(uid)}
+            return {
+                "accepted": False,
+                "duplicate": True,
+                "reason": "duplicate_decision_id",
+                "active_version": self.get_active_version(uid),
+            }
 
         # Prediction BEFORE update (for prequential scoring)
         pre_pred = None
         if rec.actual_choice in ("A", "B"):
             try:
-                pre_pred = self.predict(uid, rec.option_a_features, rec.option_b_features)
+                pre_pred = self.predict(
+                    uid, rec.option_a_features, rec.option_b_features
+                )
                 y_val = 1.0 if rec.actual_choice == "B" else 0.0
                 p_b = float(pre_pred["score_choose_b"])
-                self._prequential.setdefault(uid, []).append({
-                    "correct": 1.0 if ((p_b >= 0.5) == (y_val == 1.0)) else 0.0,
-                    "brier": (p_b - y_val) ** 2,
-                    "log_loss": _binary_log_loss_single(p_b, y_val),
-                })
+                self._prequential.setdefault(uid, []).append(
+                    {
+                        "correct": 1.0 if ((p_b >= 0.5) == (y_val == 1.0)) else 0.0,
+                        "brier": (p_b - y_val) ** 2,
+                        "log_loss": _binary_log_loss_single(p_b, y_val),
+                    }
+                )
             except ValueError:
                 pre_pred = None
 
@@ -401,14 +464,34 @@ class PersonalizedChoiceEngineV2:
         self._revisions.setdefault(uid, []).append(rec)
 
         if not rec.personal_training_consent:
-            return {"accepted": True, "duplicate": False, "updated": False, "reason": "consent_not_granted", "prediction_before_choice": pre_pred}
+            return {
+                "accepted": True,
+                "duplicate": False,
+                "updated": False,
+                "reason": "consent_not_granted",
+                "prediction_before_choice": pre_pred,
+            }
         if rec.actual_choice not in ("A", "B"):
-            return {"accepted": True, "duplicate": False, "updated": False, "reason": "skipped_choice", "prediction_before_choice": pre_pred}
+            return {
+                "accepted": True,
+                "duplicate": False,
+                "updated": False,
+                "reason": "skipped_choice",
+                "prediction_before_choice": pre_pred,
+            }
         if rec.assistance_shown:
-            return {"accepted": True, "duplicate": False, "updated": False, "reason": "assisted_choice_excluded", "prediction_before_choice": pre_pred}
+            return {
+                "accepted": True,
+                "duplicate": False,
+                "updated": False,
+                "reason": "assisted_choice_excluded",
+                "prediction_before_choice": pre_pred,
+            }
 
         upd = self._refit_user_from_active(uid, note=f"decision:{rec.decision_id}")
-        upd.update({"accepted": True, "duplicate": False, "prediction_before_choice": pre_pred})
+        upd.update(
+            {"accepted": True, "duplicate": False, "prediction_before_choice": pre_pred}
+        )
         return upd
 
     # ---------- Decision Correction (Supersedes prior observation) ----------
@@ -444,7 +527,9 @@ class PersonalizedChoiceEngineV2:
         )
         user_store[decision_id] = revised
         self._revisions.setdefault(uid, []).append(revised)
-        return self._refit_user_from_active(uid, note=f"correction:{decision_id}:rev{revised.revision_number}")
+        return self._refit_user_from_active(
+            uid, note=f"correction:{decision_id}:rev{revised.revision_number}"
+        )
 
     # ---------- Consistent Rollback (Restores parameters AND active evidence set) ----------
     def rollback_user(self, uid: str, target_version: int) -> bool:
@@ -468,7 +553,8 @@ class PersonalizedChoiceEngineV2:
         user_balanced: bool = True,
     ) -> tuple[np.ndarray, dict[str, Any]]:
         eligible = [
-            r for r in records
+            r
+            for r in records
             if r.is_active
             and r.shared_training_consent
             and not r.assistance_shown
@@ -483,7 +569,9 @@ class PersonalizedChoiceEngineV2:
 
         counts_by_user: dict[str, int] = {}
         for r in eligible:
-            counts_by_user[r.pseudonymous_user_id] = counts_by_user.get(r.pseudonymous_user_id, 0) + 1
+            counts_by_user[r.pseudonymous_user_id] = (
+                counts_by_user.get(r.pseudonymous_user_id, 0) + 1
+            )
 
         X_rows, y_rows, w_rows = [], [], []
         for r in eligible:
@@ -499,11 +587,19 @@ class PersonalizedChoiceEngineV2:
 
         def obj(beta: np.ndarray) -> tuple[float, np.ndarray]:
             z = np.clip(X @ beta, -30.0, 30.0)
-            loss = float(np.sum(sw * (np.logaddexp(0.0, z) - y * z)) + 0.5 * global_l2 * np.dot(beta, beta))
+            loss = float(
+                np.sum(sw * (np.logaddexp(0.0, z) - y * z))
+                + 0.5 * global_l2 * np.dot(beta, beta)
+            )
             grad = X.T @ (sw * (expit(z) - y)) + global_l2 * beta
             return loss, grad
 
-        res = minimize(obj, np.zeros(len(BEHAVIOURAL_DIMENSIONS), dtype=np.float64), jac=True, method="L-BFGS-B")
+        res = minimize(
+            obj,
+            np.zeros(len(BEHAVIOURAL_DIMENSIONS), dtype=np.float64),
+            jac=True,
+            method="L-BFGS-B",
+        )
         return res.x.copy(), {
             "status": "TRAINED",
             "eligible_records": len(eligible),
@@ -527,8 +623,14 @@ class PersonalizedChoiceEngineV2:
             )
         )
         for store in (
-            self._consents, self._priors, self._decisions, self._revisions,
-            self._adjustments, self._active_version, self._history, self._prequential,
+            self._consents,
+            self._priors,
+            self._decisions,
+            self._revisions,
+            self._adjustments,
+            self._active_version,
+            self._history,
+            self._prequential,
         ):
             store.pop(uid, None)
         self._heldout_validated.discard(uid)

@@ -53,21 +53,42 @@ def _request_with_retry(
             if resp.status_code == 200:
                 return resp
             if resp.status_code in (429, 500, 502, 503, 504):
-                wait = backoff_base ** attempt
-                logger.warning("HTTP %s for %s (attempt %d/%d). Retrying in %.1fs...", resp.status_code, url, attempt, max_retries, wait)
+                wait = backoff_base**attempt
+                logger.warning(
+                    "HTTP %s for %s (attempt %d/%d). Retrying in %.1fs...",
+                    resp.status_code,
+                    url,
+                    attempt,
+                    max_retries,
+                    wait,
+                )
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
         except requests.RequestException as exc:
             last_exc = exc
             if attempt < max_retries:
-                wait = backoff_base ** attempt
-                logger.warning("Request error for %s (attempt %d/%d): %s. Retrying in %.1fs...", url, attempt, max_retries, exc, wait)
+                wait = backoff_base**attempt
+                logger.warning(
+                    "Request error for %s (attempt %d/%d): %s. Retrying in %.1fs...",
+                    url,
+                    attempt,
+                    max_retries,
+                    exc,
+                    wait,
+                )
                 time.sleep(wait)
-    raise RuntimeError(f"Failed to fetch {url} after {max_retries} attempts: {last_exc}")
+    raise RuntimeError(
+        f"Failed to fetch {url} after {max_retries} attempts: {last_exc}"
+    )
 
 
-def discover_pinned_revision(owner: str, repo: str, timeout: int = 30, user_agent: str = "HUMAN.EXE-ML-Pipeline/1.0") -> tuple[str, str, dict[str, Any]]:
+def discover_pinned_revision(
+    owner: str,
+    repo: str,
+    timeout: int = 30,
+    user_agent: str = "HUMAN.EXE-ML-Pipeline/1.0",
+) -> tuple[str, str, dict[str, Any]]:
     """Discover the repository's default branch, latest commit SHA, and license metadata."""
     repo_url = f"https://api.github.com/repos/{owner}/{repo}"
     resp = _request_with_retry(repo_url, timeout=timeout, user_agent=user_agent)
@@ -76,34 +97,46 @@ def discover_pinned_revision(owner: str, repo: str, timeout: int = 30, user_agen
     if not default_branch:
         raise RuntimeError(f"Could not determine default_branch for {owner}/{repo}")
 
-    branch_url = f"https://api.github.com/repos/{owner}/{repo}/branches/{default_branch}"
+    branch_url = (
+        f"https://api.github.com/repos/{owner}/{repo}/branches/{default_branch}"
+    )
     b_resp = _request_with_retry(branch_url, timeout=timeout, user_agent=user_agent)
     branch_meta = b_resp.json()
     commit_sha = branch_meta.get("commit", {}).get("sha")
     if not commit_sha:
-        raise RuntimeError(f"Could not determine commit SHA for {owner}/{repo}@{default_branch}")
+        raise RuntimeError(
+            f"Could not determine commit SHA for {owner}/{repo}@{default_branch}"
+        )
 
     license_info = repo_meta.get("license") or {}
-    return default_branch, commit_sha, {
-        "repo_full_name": repo_meta.get("full_name", f"{owner}/{repo}"),
-        "html_url": repo_meta.get("html_url", f"https://github.com/{owner}/{repo}"),
-        "description": repo_meta.get("description"),
-        "default_branch": default_branch,
-        "commit_sha": commit_sha,
-        "license_spdx": license_info.get("spdx_id"),
-        "license_name": license_info.get("name"),
-        "pushed_at": repo_meta.get("pushed_at"),
-    }
+    return (
+        default_branch,
+        commit_sha,
+        {
+            "repo_full_name": repo_meta.get("full_name", f"{owner}/{repo}"),
+            "html_url": repo_meta.get("html_url", f"https://github.com/{owner}/{repo}"),
+            "description": repo_meta.get("description"),
+            "default_branch": default_branch,
+            "commit_sha": commit_sha,
+            "license_spdx": license_info.get("spdx_id"),
+            "license_name": license_info.get("name"),
+            "pushed_at": repo_meta.get("pushed_at"),
+        },
+    )
 
 
 def _validate_downloaded_content(filename: str, content: bytes) -> None:
     """Validate that downloaded bytes are non-empty and match expected format."""
     if len(content) < 10:
-        raise ValueError(f"Downloaded file {filename} is unexpectedly small ({len(content)} bytes).")
+        raise ValueError(
+            f"Downloaded file {filename} is unexpectedly small ({len(content)} bytes)."
+        )
 
     lower = filename.lower()
     if not lower.endswith(".md") and _looks_like_html(content):
-        raise ValueError(f"Downloaded file {filename} appears to be an HTML error page, not raw data.")
+        raise ValueError(
+            f"Downloaded file {filename} appears to be an HTML error page, not raw data."
+        )
 
     if lower.endswith(".json"):
         parsed = json.loads(content.decode("utf-8"))
@@ -113,7 +146,9 @@ def _validate_downloaded_content(filename: str, content: bytes) -> None:
         text_head = content[:4096].decode("utf-8", errors="replace")
         first_line = text_head.splitlines()[0] if text_head.splitlines() else ""
         if "," not in first_line:
-            raise ValueError(f"CSV file {filename} header does not contain commas: {first_line!r}")
+            raise ValueError(
+                f"CSV file {filename} header does not contain commas: {first_line!r}"
+            )
 
 
 def _validate_existing_file(path: Path) -> bool:
@@ -128,7 +163,9 @@ def _validate_existing_file(path: Path) -> bool:
         return False
 
 
-def download_choices13k(config_path: str | Path = "configs/data.yaml", force: bool = False) -> dict[str, Any]:
+def download_choices13k(
+    config_path: str | Path = "configs/data.yaml", force: bool = False
+) -> dict[str, Any]:
     """Download Choices13K files idempotently from a pinned GitHub commit."""
     cfg = load_yaml(config_path)
     ds_cfg = cfg["dataset"]
@@ -155,7 +192,10 @@ def download_choices13k(config_path: str | Path = "configs/data.yaml", force: bo
 
     all_exist_valid = all(_validate_existing_file(raw_dir / f) for f in required_files)
     if all_exist_valid and not force and existing_manifest.get("commit_sha"):
-        logger.info("All Choices13K raw files already exist and pass validation (pinned commit %s). Skipping download.", existing_manifest["commit_sha"][:10])
+        logger.info(
+            "All Choices13K raw files already exist and pass validation (pinned commit %s). Skipping download.",
+            existing_manifest["commit_sha"][:10],
+        )
         return existing_manifest
 
     logger.info("Discovering official repository metadata for %s/%s...", owner, repo)
@@ -167,7 +207,9 @@ def download_choices13k(config_path: str | Path = "configs/data.yaml", force: bo
     files_record: dict[str, Any] = {}
     for filename in required_files:
         target = raw_dir / filename
-        raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{commit_sha}/{filename}"
+        raw_url = (
+            f"https://raw.githubusercontent.com/{owner}/{repo}/{commit_sha}/{filename}"
+        )
         if target.exists() and not force and _validate_existing_file(target):
             logger.info("Keeping valid existing file: %s", target)
             files_record[filename] = {
@@ -192,7 +234,9 @@ def download_choices13k(config_path: str | Path = "configs/data.yaml", force: bo
         _validate_downloaded_content(filename, content)
         atomic_write_bytes(target, content)
         checksum = sha256_file(target)
-        logger.info("Saved %s (%d bytes, sha256=%s...)", filename, len(content), checksum[:12])
+        logger.info(
+            "Saved %s (%d bytes, sha256=%s...)", filename, len(content), checksum[:12]
+        )
         files_record[filename] = {
             "path": str(target.relative_to(resolve_path("."))).replace("\\", "/"),
             "source_url": raw_url,
@@ -203,7 +247,14 @@ def download_choices13k(config_path: str | Path = "configs/data.yaml", force: bo
         }
 
     license_spdx = repo_info.get("license_spdx")
-    commercial_explicit = license_spdx in {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "ISC"}
+    commercial_explicit = license_spdx in {
+        "MIT",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "CC0-1.0",
+        "ISC",
+    }
     license_status = (
         f"EXPLICIT_PERMISSIVE ({license_spdx})"
         if commercial_explicit

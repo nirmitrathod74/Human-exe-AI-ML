@@ -65,7 +65,9 @@ def atomic_write_bytes(target_path: str | Path, data: bytes) -> None:
         raise
 
 
-def atomic_write_text(target_path: str | Path, text: str, encoding: str = "utf-8") -> None:
+def atomic_write_text(
+    target_path: str | Path, text: str, encoding: str = "utf-8"
+) -> None:
     """Atomically write UTF-8 text to target_path."""
     atomic_write_bytes(target_path, text.encode(encoding))
 
@@ -82,9 +84,25 @@ def collect_environment_info() -> dict[str, Any]:
     disk = shutil.disk_usage(Path.cwd())
     packages: dict[str, str] = {}
     for pkg in [
-        "numpy", "pandas", "scipy", "sklearn", "xgboost", "lightgbm",
-        "catboost", "optuna", "matplotlib", "seaborn", "shap", "joblib",
-        "pydantic", "yaml", "requests", "pyarrow", "fastapi", "uvicorn", "pytest",
+        "numpy",
+        "pandas",
+        "scipy",
+        "sklearn",
+        "xgboost",
+        "lightgbm",
+        "catboost",
+        "optuna",
+        "matplotlib",
+        "seaborn",
+        "shap",
+        "joblib",
+        "pydantic",
+        "yaml",
+        "requests",
+        "pyarrow",
+        "fastapi",
+        "uvicorn",
+        "pytest",
     ]:
         try:
             mod = __import__(pkg)

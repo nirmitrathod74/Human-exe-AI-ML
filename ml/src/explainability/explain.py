@@ -42,7 +42,11 @@ def generate_explanations(
 
     n = min(max_samples, len(X_sample))
     X_sub = X_sample.sample(n=n, random_state=42)
-    y_sub = y_sample[X_sub.index.to_numpy()] if hasattr(X_sub.index, "to_numpy") else y_sample[:n]
+    y_sub = (
+        y_sample[X_sub.index.to_numpy()]
+        if hasattr(X_sub.index, "to_numpy")
+        else y_sample[:n]
+    )
     X_sub = X_sub.reset_index(drop=True)
 
     preprocessor = pipe.named_steps["preprocessor"]
@@ -55,7 +59,15 @@ def generate_explanations(
 
     try:
         import shap
-        if model_name in {"xgboost", "lightgbm", "catboost", "random_forest", "extra_trees", "hist_gbr"}:
+
+        if model_name in {
+            "xgboost",
+            "lightgbm",
+            "catboost",
+            "random_forest",
+            "extra_trees",
+            "hist_gbr",
+        }:
             explainer = shap.TreeExplainer(estimator)
             shap_vals = explainer.shap_values(X_trans)
             mean_abs = np.mean(np.abs(shap_vals), axis=0)
@@ -63,8 +75,12 @@ def generate_explanations(
 
             # Global SHAP bar + summary plot
             fig = plt.figure(figsize=(9, 6))
-            shap.summary_plot(shap_vals, X_trans, feature_names=feat_names, max_display=20, show=False)
-            plt.title(f"SHAP Summary Plot ({model_name}) - Statistical Contributions (Non-Causal)")
+            shap.summary_plot(
+                shap_vals, X_trans, feature_names=feat_names, max_display=20, show=False
+            )
+            plt.title(
+                f"SHAP Summary Plot ({model_name}) - Statistical Contributions (Non-Causal)"
+            )
             plt.tight_layout()
             plt.savefig(fig_dir / "shap_summary.png", dpi=140, bbox_inches="tight")
             plt.close(fig)
@@ -76,16 +92,34 @@ def generate_explanations(
                     key=lambda t: abs(float(t[1])),
                     reverse=True,
                 )[:8]
-                local_examples.append({
-                    "sample_idx": idx,
-                    "predicted_bRate": float(np.clip(estimator.predict(X_trans[idx:idx + 1])[0], 0.0, 1.0)),
-                    "top_contributions": [{"feature": f, "shap_value": round(float(v), 5)} for f, v in contribs],
-                })
+                local_examples.append(
+                    {
+                        "sample_idx": idx,
+                        "predicted_bRate": float(
+                            np.clip(
+                                estimator.predict(X_trans[idx : idx + 1])[0], 0.0, 1.0
+                            )
+                        ),
+                        "top_contributions": [
+                            {"feature": f, "shap_value": round(float(v), 5)}
+                            for f, v in contribs
+                        ],
+                    }
+                )
         else:
             raise RuntimeError("Using permutation importance for non-tree estimator.")
     except Exception as exc:  # noqa: BLE001  # Fall back to permutation importance on any SHAP failure
-        logger.warning("SHAP unavailable/failed (%s); falling back to permutation importance.", exc)
-        perm = permutation_importance(pipe, X_sub, y_sub, n_repeats=5, random_state=42, scoring="neg_root_mean_squared_error")
+        logger.warning(
+            "SHAP unavailable/failed (%s); falling back to permutation importance.", exc
+        )
+        perm = permutation_importance(
+            pipe,
+            X_sub,
+            y_sub,
+            n_repeats=5,
+            random_state=42,
+            scoring="neg_root_mean_squared_error",
+        )
         mean_abs = np.maximum(0.0, perm.importances_mean)
         feat_names = list(X_sub.columns)
 
@@ -101,7 +135,11 @@ def generate_explanations(
     fig, ax = plt.subplots(figsize=(9, 6))
     ax.barh(top20["feature"], top20["importance"], color="#0d9488")
     ax.invert_yaxis()
-    ax.set_xlabel("Mean |SHAP value|" if "shap" in method_used else "Permutation Importance (RMSE increase)")
+    ax.set_xlabel(
+        "Mean |SHAP value|"
+        if "shap" in method_used
+        else "Permutation Importance (RMSE increase)"
+    )
     ax.set_title(f"Top 20 Feature Importances ({model_name})")
     fig.tight_layout()
     fig.savefig(fig_dir / "feature_importance_top20.png", dpi=140, bbox_inches="tight")

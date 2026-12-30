@@ -72,7 +72,9 @@ def build_engine_and_session(database_url: str) -> tuple[Engine, sessionmaker[Se
         kwargs["pool_timeout"] = _int_env("HUMAN_EXE_DB_POOL_TIMEOUT", 30)
         kwargs["pool_recycle"] = _int_env("HUMAN_EXE_DB_POOL_RECYCLE", 1800)
         if database_url.startswith("postgresql"):
-            kwargs["connect_args"] = {"connect_timeout": _int_env("HUMAN_EXE_DB_CONNECT_TIMEOUT", 10)}
+            kwargs["connect_args"] = {
+                "connect_timeout": _int_env("HUMAN_EXE_DB_CONNECT_TIMEOUT", 10)
+            }
 
     engine = create_engine(database_url, **kwargs)
     session_factory = sessionmaker(
@@ -93,13 +95,19 @@ class DatabaseManager:
     """Owns one shared SQLAlchemy engine and session factory per application process."""
 
     def __init__(self, database_url: str | None = None):
-        self._database_url = database_url if database_url is not None else get_database_url(required=False)
+        self._database_url = (
+            database_url
+            if database_url is not None
+            else get_database_url(required=False)
+        )
         self.engine: Engine | None = None
         self.session_factory: sessionmaker[Session] | None = None
         self.backend_name: str = "unconfigured"
         self._last_available: bool | None = None
         if self._database_url:
-            self.engine, self.session_factory = build_engine_and_session(self._database_url)
+            self.engine, self.session_factory = build_engine_and_session(
+                self._database_url
+            )
             self.backend_name = self.engine.dialect.name
 
     @property
@@ -128,12 +136,21 @@ class DatabaseManager:
             self._record_availability(True)
             return True, f"connected:{self.backend_name}"
         except SATimeoutError:
-            METRICS.record_db_checkout((time.monotonic_ns() - t0) / 1_000_000.0, timeout=True, failed=True)
+            METRICS.record_db_checkout(
+                (time.monotonic_ns() - t0) / 1_000_000.0, timeout=True, failed=True
+            )
             self._record_availability(False)
-            log_event("db_pool_timeout", level="ERROR", component="database", error_code="DATABASE_UNAVAILABLE")
+            log_event(
+                "db_pool_timeout",
+                level="ERROR",
+                component="database",
+                error_code="DATABASE_UNAVAILABLE",
+            )
             return False, f"unreachable:{self.backend_name}"
         except SQLAlchemyError as exc:
-            METRICS.record_db_checkout((time.monotonic_ns() - t0) / 1_000_000.0, failed=True)
+            METRICS.record_db_checkout(
+                (time.monotonic_ns() - t0) / 1_000_000.0, failed=True
+            )
             self._record_availability(False)
             log_event(
                 "db_connectivity_failed",
@@ -144,7 +161,9 @@ class DatabaseManager:
             )
             return False, f"unreachable:{self.backend_name}"
         except Exception as exc:  # noqa: BLE001  # Health probe must fail closed without crashing callers
-            METRICS.record_db_checkout((time.monotonic_ns() - t0) / 1_000_000.0, failed=True)
+            METRICS.record_db_checkout(
+                (time.monotonic_ns() - t0) / 1_000_000.0, failed=True
+            )
             self._record_availability(False)
             log_event(
                 "db_connectivity_failed",

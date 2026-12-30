@@ -31,18 +31,24 @@ DEFAULT_EXP_DIR = ML_ROOT / "experiments" / "issue08"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="HUMAN.EXE Recovery Inspection CLI (Read-Only)")
+    parser = argparse.ArgumentParser(
+        description="HUMAN.EXE Recovery Inspection CLI (Read-Only)"
+    )
     parser.add_argument(
         "command",
         choices=("status", "verify", "resume-plan", "validate-cache", "request-pause"),
         help="Recovery command to execute",
     )
-    parser.add_argument("--exp-dir", type=str, default=str(DEFAULT_EXP_DIR), help="Experiment directory")
+    parser.add_argument(
+        "--exp-dir", type=str, default=str(DEFAULT_EXP_DIR), help="Experiment directory"
+    )
     args = parser.parse_args(argv)
 
     exp_dir = Path(args.exp_dir)
     if args.command == "status":
-        db_info = inspect_optuna_sqlite_readonly(exp_dir / "optuna_cpc18.db", EXPECTED_TRIAL_TARGETS)
+        db_info = inspect_optuna_sqlite_readonly(
+            exp_dir / "optuna_cpc18.db", EXPECTED_TRIAL_TARGETS
+        )
         plan = build_resume_plan(ML_ROOT, exp_dir=exp_dir)
         out = {
             "read_only": True,
@@ -58,21 +64,28 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "verify":
         plan = build_resume_plan(ML_ROOT, exp_dir=exp_dir)
-        resources = run_resource_checks(exp_dir / "checkpoints", db_path=exp_dir / "optuna_cpc18.db")
+        resources = run_resource_checks(
+            exp_dir / "checkpoints", db_path=exp_dir / "optuna_cpc18.db"
+        )
         ok = (
             plan["cache_validation"]["valid"]
             and plan["optuna_db_integrity_ok"]
             and len(plan["invalid_checkpoints"]) == 0
             and resources["all_ok"]
         )
-        print(json.dumps({
-            "read_only": True,
-            "verification_passed": ok,
-            "cache_valid": plan["cache_validation"]["valid"],
-            "optuna_db_integrity_ok": plan["optuna_db_integrity_ok"],
-            "invalid_checkpoints": plan["invalid_checkpoints"],
-            "resources": resources,
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "read_only": True,
+                    "verification_passed": ok,
+                    "cache_valid": plan["cache_validation"]["valid"],
+                    "optuna_db_integrity_ok": plan["optuna_db_integrity_ok"],
+                    "invalid_checkpoints": plan["invalid_checkpoints"],
+                    "resources": resources,
+                },
+                indent=2,
+            )
+        )
         return 0 if ok else 1
 
     if args.command == "resume-plan":

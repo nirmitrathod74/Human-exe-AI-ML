@@ -17,7 +17,9 @@ DOMAINS = (
     "personal_priorities_independence",
 )
 
-DOMAIN_TEMPLATES: dict[str, tuple[str, str, str, str, tuple[str, str], tuple[str, str]]] = {
+DOMAIN_TEMPLATES: dict[
+    str, tuple[str, str, str, str, tuple[str, str], tuple[str, str]]
+] = {
     "career_and_education": (
         "Choose between a stable role or degree path and a higher-upside opportunity with more uncertainty.",
         "Stable established path with predictable progression",
@@ -69,13 +71,17 @@ DOMAIN_TEMPLATES: dict[str, tuple[str, str, str, str, tuple[str, str], tuple[str
 }
 
 
-def generate_scenario_bank(output_path: str | Path = "data/scenarios/hbd1_scenario_bank_120.json") -> list[dict[str, Any]]:
+def generate_scenario_bank(
+    output_path: str | Path = "data/scenarios/hbd1_scenario_bank_120.json",
+) -> list[dict[str, Any]]:
     """Generate 120 unlabelled, human-review-required decision scenarios across 6 domains (20 each)."""
     scenarios: list[dict[str, Any]] = []
     difficulties = ("low", "medium", "high")
 
     for d_idx, domain in enumerate(DOMAINS):
-        base_prompt, opt_a_base, opt_b_base, primary_dim, a_dims, b_dims = DOMAIN_TEMPLATES[domain]
+        base_prompt, opt_a_base, opt_b_base, primary_dim, a_dims, b_dims = (
+            DOMAIN_TEMPLATES[domain]
+        )
         for i in range(1, 21):
             # Deterministic trade-off variations so options remain genuinely competitive
             shift = (i % 5) * 0.06
@@ -109,29 +115,38 @@ def generate_scenario_bank(output_path: str | Path = "data/scenarios/hbd1_scenar
             }
             obs_mask = {k: 1 for k in a_feat}
 
-            scenarios.append({
-                "scenario_id": f"hbd1_{d_idx + 1}_{i:02d}",
-                "scenario_family": f"{domain}_v1_fam{(i - 1) // 4 + 1}",
-                "scenario_version": "1.0.0",
-                "domain": domain,
-                "scenario_text": f"[{domain.replace('_', ' ').title()} #{i:02d}] {base_prompt}",
-                "option_a": f"{opt_a_base} (variant {i})",
-                "option_b": f"{opt_b_base} (variant {i})",
-                "option_a_features": a_feat,
-                "option_b_features": b_feat,
-                "observed_feature_mask": obs_mask,
-                "difficulty": difficulties[i % 3],
-                "language": "en",
-                "review_status": "NEEDS_HUMAN_REVIEW",
-                "primary_tradeoff_dimension": primary_dim,
-                "a_emphasized_dimensions": list(a_dims),
-                "b_emphasized_dimensions": list(b_dims),
-                "feature_assignment_note": "Initial synthetic structured anchor scales [0,1]; NO human response labels attached.",
-            })
+            scenarios.append(
+                {
+                    "scenario_id": f"hbd1_{d_idx + 1}_{i:02d}",
+                    "scenario_family": f"{domain}_v1_fam{(i - 1) // 4 + 1}",
+                    "scenario_version": "1.0.0",
+                    "domain": domain,
+                    "scenario_text": f"[{domain.replace('_', ' ').title()} #{i:02d}] {base_prompt}",
+                    "option_a": f"{opt_a_base} (variant {i})",
+                    "option_b": f"{opt_b_base} (variant {i})",
+                    "option_a_features": a_feat,
+                    "option_b_features": b_feat,
+                    "observed_feature_mask": obs_mask,
+                    "difficulty": difficulties[i % 3],
+                    "language": "en",
+                    "review_status": "NEEDS_HUMAN_REVIEW",
+                    "primary_tradeoff_dimension": primary_dim,
+                    "a_emphasized_dimensions": list(a_dims),
+                    "b_emphasized_dimensions": list(b_dims),
+                    "feature_assignment_note": "Initial synthetic structured anchor scales [0,1]; NO human response labels attached.",
+                }
+            )
 
     out_path = resolve_path(output_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(out_path, {"schema_version": "hbd1_scenario_bank_1.0", "count": len(scenarios), "scenarios": scenarios})
+    atomic_write_json(
+        out_path,
+        {
+            "schema_version": "hbd1_scenario_bank_1.0",
+            "count": len(scenarios),
+            "scenarios": scenarios,
+        },
+    )
     return scenarios
 
 

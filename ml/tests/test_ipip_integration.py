@@ -48,7 +48,9 @@ def test_3_and_4_positive_and_reverse_scoring():
 
 def test_5_neutral_responses_produce_50():
     spec = load_verified_ipip50_spec()
-    res = score_questionnaire_v2({it.item_id: 3 for it in spec.items}, spec, strict_item_ids=True)
+    res = score_questionnaire_v2(
+        {it.item_id: 3 for it in spec.items}, spec, strict_item_ids=True
+    )
     for d in BIG_FIVE_DOMAINS:
         assert math.isclose(res["domains"][d]["raw_mean"], 3.0, abs_tol=1e-6)
         assert math.isclose(res["domains"][d]["normalized_0_100"], 50.0, abs_tol=1e-6)
@@ -75,7 +77,11 @@ def test_7_minimum_keyed_responses_produce_0():
 def test_8_missing_response_handling_never_treats_missing_as_zero():
     spec = load_verified_ipip50_spec()
     # 8/10 answered for extraversion (meets 0.8 threshold) -> missing_count=2, mean computed over 8 ONLY
-    resp = {it.item_id: (1 if it.reverse_keyed else 5) for it in spec.items if it.item_id not in ("E1", "E2")}
+    resp = {
+        it.item_id: (1 if it.reverse_keyed else 5)
+        for it in spec.items
+        if it.item_id not in ("E1", "E2")
+    }
     # 7/10 answered for agreeableness (below 0.8 threshold) -> INSUFFICIENT_RESPONSES
     for drop_id in ("A1", "A2", "A3"):
         resp.pop(drop_id)
@@ -108,7 +114,9 @@ def test_9_invalid_response_rejection():
 
 
 def test_10_duplicate_item_rejection_in_config(tmp_path: Path):
-    raw = json.loads(Path("configs/ipip_50_verified_key.json").read_text(encoding="utf-8"))
+    raw = json.loads(
+        Path("configs/ipip_50_verified_key.json").read_text(encoding="utf-8")
+    )
     raw["items"][1]["item_id"] = raw["items"][0]["item_id"]  # Introduce duplicate E1
     bad_cfg = tmp_path / "dup_ipip.json"
     bad_cfg.write_text(json.dumps(raw), encoding="utf-8")
@@ -124,12 +132,19 @@ def test_10_duplicate_item_rejection_in_config(tmp_path: Path):
         p_model = next(m for m in models if m["id"] == "personality-scoring-ipip-50")
         assert p_model["loaded"] is False
         assert p_model["verification_status"] == "UNAVAILABLE_INVALID_CONFIG"
-        assert client.post("/v1/profile/personality", json={"responses": {"E1": 3}}).status_code == 503
+        assert (
+            client.post(
+                "/v1/profile/personality", json={"responses": {"E1": 3}}
+            ).status_code
+            == 503
+        )
 
 
 def test_11_unknown_item_rejection_via_api():
     with TestClient(app) as client:
-        r = client.post("/v1/profile/personality", json={"responses": {"UNKNOWN_99": 3}})
+        r = client.post(
+            "/v1/profile/personality", json={"responses": {"UNKNOWN_99": 3}}
+        )
         assert r.status_code == 422
 
 
@@ -176,7 +191,9 @@ def test_14_hand_calculated_reference_example():
 
 def test_15_consistent_scoring_across_app_restarts():
     spec = load_verified_ipip50_spec()
-    payload = {"responses": {it.item_id: ((idx % 5) + 1) for idx, it in enumerate(spec.items)}}
+    payload = {
+        "responses": {it.item_id: ((idx % 5) + 1) for idx, it in enumerate(spec.items)}
+    }
     app_a = create_app(database_url="")
     app_b = create_app(database_url="")
     with TestClient(app_a) as ca, TestClient(app_b) as cb:

@@ -133,7 +133,9 @@ def _consolidate(items: list[tuple[float, float]]) -> tuple[np.ndarray, np.ndarr
     ps = np.array([bucket[x] for x in xs], dtype=np.float64)
     total = float(ps.sum())
     if abs(total - 1.0) > 1e-2:
-        raise CPC18ContextError(f"Gamble probabilities sum to {total:.6f}, expected ~1.0")
+        raise CPC18ContextError(
+            f"Gamble probabilities sum to {total:.6f}, expected ~1.0"
+        )
     return xs, ps / total
 
 
@@ -214,28 +216,40 @@ def _dist_moments(xs: np.ndarray, ps: np.ndarray) -> dict[str, float]:
     }
 
 
-def _prob_overlap(xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray) -> float:
+def _prob_overlap(
+    xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray
+) -> float:
     ma = {round(float(x), 8): float(p) for x, p in zip(xa, pa)}
     mb = {round(float(x), 8): float(p) for x, p in zip(xb, pb)}
     return float(sum(min(ma[k], mb[k]) for k in set(ma) & set(mb)))
 
 
-def _dominance(xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray) -> tuple[float, float, float, float]:
+def _dominance(
+    xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray
+) -> tuple[float, float, float, float]:
     grid = np.unique(np.concatenate([xa, xb]))
     cdf_a = np.array([float(np.sum(pa[xa <= t])) for t in grid])
     cdf_b = np.array([float(np.sum(pb[xb <= t])) for t in grid])
     tol = 1e-9
 
-    b_fosd_a = 1.0 if (np.all(cdf_b <= cdf_a + tol) and np.any(cdf_b < cdf_a - tol)) else 0.0
-    a_fosd_b = 1.0 if (np.all(cdf_a <= cdf_b + tol) and np.any(cdf_a < cdf_b - tol)) else 0.0
+    b_fosd_a = (
+        1.0 if (np.all(cdf_b <= cdf_a + tol) and np.any(cdf_b < cdf_a - tol)) else 0.0
+    )
+    a_fosd_b = (
+        1.0 if (np.all(cdf_a <= cdf_b + tol) and np.any(cdf_a < cdf_b - tol)) else 0.0
+    )
 
     if len(grid) <= 1:
         return b_fosd_a, a_fosd_b, 0.0, 0.0
     dx = np.diff(grid)
     int_a = np.cumsum(cdf_a[:-1] * dx)
     int_b = np.cumsum(cdf_b[:-1] * dx)
-    b_sosd_a = 1.0 if (np.all(int_b <= int_a + tol) and np.any(int_b < int_a - tol)) else 0.0
-    a_sosd_b = 1.0 if (np.all(int_a <= int_b + tol) and np.any(int_a < int_b - tol)) else 0.0
+    b_sosd_a = (
+        1.0 if (np.all(int_b <= int_a + tol) and np.any(int_b < int_a - tol)) else 0.0
+    )
+    a_sosd_b = (
+        1.0 if (np.all(int_a <= int_b + tol) and np.any(int_a < int_b - tol)) else 0.0
+    )
     return b_fosd_a, a_fosd_b, b_sosd_a, a_sosd_b
 
 
@@ -304,7 +318,9 @@ def compute_cpc18_context_row(row: dict[str, Any]) -> dict[str, float]:
         out["b_is_certain"] = mb["is_certain"]
         out["ev_diff"] = mb["ev"] - ma["ev"]
         out["risk_diff"] = mb["std"] - ma["std"]
-        out["relative_ev_diff"] = (mb["ev"] - ma["ev"]) / (abs(ma["ev"]) + abs(mb["ev"]) + EPS)
+        out["relative_ev_diff"] = (mb["ev"] - ma["ev"]) / (
+            abs(ma["ev"]) + abs(mb["ev"]) + EPS
+        )
         out["p_gain_diff"] = mb["p_gain"] - ma["p_gain"]
         out["p_loss_diff"] = mb["p_loss"] - ma["p_loss"]
         out["dist_overlap"] = _prob_overlap(xa, pa, xb, pb)
@@ -319,9 +335,20 @@ def compute_cpc18_context_row(row: dict[str, Any]) -> dict[str, float]:
 def build_cpc18_context_features(df: pd.DataFrame) -> pd.DataFrame:
     """Build deterministically ordered participant-visible CPC18 context DataFrame."""
     required = (
-        "Ha", "pHa", "La", "LotShapeA", "LotNumA",
-        "Hb", "pHb", "Lb", "LotShapeB", "LotNumB",
-        "Amb", "Corr", "Feedback", "block",
+        "Ha",
+        "pHa",
+        "La",
+        "LotShapeA",
+        "LotNumA",
+        "Hb",
+        "pHb",
+        "Lb",
+        "LotShapeB",
+        "LotNumB",
+        "Amb",
+        "Corr",
+        "Feedback",
+        "block",
     )
     missing = [c for c in required if c not in df.columns]
     if missing:

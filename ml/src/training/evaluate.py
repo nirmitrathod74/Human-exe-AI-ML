@@ -24,12 +24,16 @@ from sklearn.metrics import (
 from src.utils.config import resolve_path
 
 
-def clip_probabilities(preds: np.ndarray, lo: float = 0.0, hi: float = 1.0) -> np.ndarray:
+def clip_probabilities(
+    preds: np.ndarray, lo: float = 0.0, hi: float = 1.0
+) -> np.ndarray:
     """Clip continuous predictions into valid probability range [0, 1]."""
     return np.clip(np.asarray(preds, dtype=np.float64), lo, hi)
 
 
-def fractional_cross_entropy(y_true: np.ndarray, y_pred: np.ndarray, eps: float = 1e-7) -> float:
+def fractional_cross_entropy(
+    y_true: np.ndarray, y_pred: np.ndarray, eps: float = 1e-7
+) -> float:
     """Compute soft-label binary cross-entropy for continuous proportions in [0, 1]."""
     yt = np.clip(np.asarray(y_true, dtype=np.float64), 0.0, 1.0)
     yp = np.clip(np.asarray(y_pred, dtype=np.float64), eps, 1.0 - eps)
@@ -90,21 +94,27 @@ def compute_calibration_bins(
             mask = (y_pred >= lo) & (y_pred <= hi)
         count = int(mask.sum())
         if count > 0:
-            rows.append({
-                "bin": f"[{lo:.1f}, {hi:.1f}]",
-                "count": count,
-                "mean_predicted": float(np.mean(y_pred[mask])),
-                "mean_observed": float(np.mean(y_true[mask])),
-                "abs_gap": float(abs(np.mean(y_pred[mask]) - np.mean(y_true[mask]))),
-            })
+            rows.append(
+                {
+                    "bin": f"[{lo:.1f}, {hi:.1f}]",
+                    "count": count,
+                    "mean_predicted": float(np.mean(y_pred[mask])),
+                    "mean_observed": float(np.mean(y_true[mask])),
+                    "abs_gap": float(
+                        abs(np.mean(y_pred[mask]) - np.mean(y_true[mask]))
+                    ),
+                }
+            )
         else:
-            rows.append({
-                "bin": f"[{lo:.1f}, {hi:.1f}]",
-                "count": 0,
-                "mean_predicted": np.nan,
-                "mean_observed": np.nan,
-                "abs_gap": np.nan,
-            })
+            rows.append(
+                {
+                    "bin": f"[{lo:.1f}, {hi:.1f}]",
+                    "count": 0,
+                    "mean_predicted": np.nan,
+                    "mean_observed": np.nan,
+                    "abs_gap": np.nan,
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -138,8 +148,14 @@ def compute_grouped_bootstrap_ci(
     lo_q = 100.0 * (alpha / 2.0)
     hi_q = 100.0 * (1.0 - alpha / 2.0)
     return {
-        "rmse_ci_95": [float(np.percentile(rmses, lo_q)), float(np.percentile(rmses, hi_q))],
-        "mae_ci_95": [float(np.percentile(maes, lo_q)), float(np.percentile(maes, hi_q))],
+        "rmse_ci_95": [
+            float(np.percentile(rmses, lo_q)),
+            float(np.percentile(rmses, hi_q)),
+        ],
+        "mae_ci_95": [
+            float(np.percentile(maes, lo_q)),
+            float(np.percentile(maes, hi_q)),
+        ],
         "r2_ci_95": [float(np.percentile(r2s, lo_q)), float(np.percentile(r2s, hi_q))],
     }
 
@@ -157,15 +173,17 @@ def compute_subgroup_metrics(
         if n < 5:
             return
         m = compute_regression_metrics(y_true[mask], y_pred[mask])
-        results.append({
-            "dimension": group_name,
-            "subgroup": str(subgroup_label),
-            "n_samples": n,
-            "rmse": round(m["rmse"], 6),
-            "mae": round(m["mae"], 6),
-            "r2": round(m["r2"], 6),
-            "fractional_ce": round(m["fractional_ce"], 6),
-        })
+        results.append(
+            {
+                "dimension": group_name,
+                "subgroup": str(subgroup_label),
+                "n_samples": n,
+                "rmse": round(m["rmse"], 6),
+                "mae": round(m["mae"], 6),
+                "r2": round(m["r2"], 6),
+                "fractional_ce": round(m["fractional_ce"], 6),
+            }
+        )
 
     if "Feedback" in meta_df.columns:
         fb = meta_df["Feedback"].to_numpy()
@@ -178,8 +196,12 @@ def compute_subgroup_metrics(
         _eval_mask("ambiguity", "ambiguous (1)", amb == 1)
 
     if "A_all_non_neg" in meta_df.columns and "B_all_non_neg" in meta_df.columns:
-        all_gain = (meta_df["A_all_non_neg"].to_numpy() == 1) & (meta_df["B_all_non_neg"].to_numpy() == 1)
-        all_loss = (meta_df["A_all_non_pos"].to_numpy() == 1) & (meta_df["B_all_non_pos"].to_numpy() == 1)
+        all_gain = (meta_df["A_all_non_neg"].to_numpy() == 1) & (
+            meta_df["B_all_non_neg"].to_numpy() == 1
+        )
+        all_loss = (meta_df["A_all_non_pos"].to_numpy() == 1) & (
+            meta_df["B_all_non_pos"].to_numpy() == 1
+        )
         mixed = ~(all_gain | all_loss)
         _eval_mask("payoff_domain", "pure_gains", all_gain)
         _eval_mask("payoff_domain", "pure_losses", all_loss)
@@ -213,7 +235,9 @@ def generate_eda_plots_and_report(
 
     # 1. Target distribution
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.hist(train_df[target_col], bins=35, color="#2563eb", edgecolor="white", alpha=0.85)
+    ax.hist(
+        train_df[target_col], bins=35, color="#2563eb", edgecolor="white", alpha=0.85
+    )
     ax.set_title("Training Target Distribution (bRate)")
     ax.set_xlabel("Aggregate Proportion Choosing Gamble B (bRate)")
     ax.set_ylabel("Count")
@@ -246,35 +270,64 @@ def generate_eda_plots_and_report(
     # 5. EV diff, Variance diff, Loss prob diff vs bRate (sampled for clarity)
     sample = train_df.sample(n=min(3000, len(train_df)), random_state=42)
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.2))
-    axes[0].scatter(sample["ev_diff_symlog"], sample[target_col], alpha=0.25, s=10, color="#2563eb")
+    axes[0].scatter(
+        sample["ev_diff_symlog"], sample[target_col], alpha=0.25, s=10, color="#2563eb"
+    )
     axes[0].set_title("Signed-Log EV Diff vs bRate")
     axes[0].set_xlabel("ev_diff_symlog")
     axes[0].set_ylabel("bRate")
 
-    axes[1].scatter(sample["std_diff_symlog"], sample[target_col], alpha=0.25, s=10, color="#dc2626")
+    axes[1].scatter(
+        sample["std_diff_symlog"], sample[target_col], alpha=0.25, s=10, color="#dc2626"
+    )
     axes[1].set_title("Signed-Log Std Diff vs bRate")
     axes[1].set_xlabel("std_diff_symlog")
 
-    axes[2].scatter(sample["p_loss_diff"], sample[target_col], alpha=0.25, s=10, color="#059669")
+    axes[2].scatter(
+        sample["p_loss_diff"], sample[target_col], alpha=0.25, s=10, color="#059669"
+    )
     axes[2].set_title("Loss Prob Diff vs bRate")
     axes[2].set_xlabel("p_loss_diff")
     _save(fig, "eda_key_relationships.png")
 
     # 6. Correlation heatmap of core features
     corr_cols = [
-        target_col, "ev_diff", "ev_diff_norm", "ev_diff_symlog",
-        "std_diff", "std_diff_symlog", "p_loss_diff", "p_gain_diff",
-        "entropy_diff", "b_fosd_a", "a_fosd_b", "Feedback", "Amb", "LotNumB",
+        target_col,
+        "ev_diff",
+        "ev_diff_norm",
+        "ev_diff_symlog",
+        "std_diff",
+        "std_diff_symlog",
+        "p_loss_diff",
+        "p_gain_diff",
+        "entropy_diff",
+        "b_fosd_a",
+        "a_fosd_b",
+        "Feedback",
+        "Amb",
+        "LotNumB",
     ]
     corr_cols = [c for c in corr_cols if c in train_df.columns]
     fig, ax = plt.subplots(figsize=(10, 8))
-    sns.heatmap(train_df[corr_cols].corr(), annot=True, fmt=".2f", cmap="RdBu_r", center=0, ax=ax, annot_kws={"size": 7})
+    sns.heatmap(
+        train_df[corr_cols].corr(),
+        annot=True,
+        fmt=".2f",
+        cmap="RdBu_r",
+        center=0,
+        ax=ax,
+        annot_kws={"size": 7},
+    )
     ax.set_title("Feature Correlation Heatmap (Training Split Only)")
     _save(fig, "eda_correlation_heatmap.png")
 
     # 7. Lottery complexity vs bRate
     fig, ax = plt.subplots(figsize=(8, 4.2))
-    sns.boxplot(x=train_df["B_n_outcomes"].clip(upper=9).astype(int), y=train_df[target_col], ax=ax)
+    sns.boxplot(
+        x=train_df["B_n_outcomes"].clip(upper=9).astype(int),
+        y=train_df[target_col],
+        ax=ax,
+    )
     ax.set_title("Gamble B Outcome Count (capped at 9+) vs bRate")
     ax.set_xlabel("Number of Distinct Outcomes in B")
     ax.set_ylabel("bRate")
@@ -293,8 +346,12 @@ def generate_eda_plots_and_report(
         f"- Rows: {len(train_df)}",
         f"- Target (`{target_col}`) mean: {train_df[target_col].mean():.4f}, std: {train_df[target_col].std():.4f}, median: {train_df[target_col].median():.4f}",
         f"- Target min / max: {train_df[target_col].min():.4f} / {train_df[target_col].max():.4f}",
-        f"- Feedback=1 fraction: {train_df['Feedback'].mean():.4f}" if "Feedback" in train_df.columns else "",
-        f"- Ambiguous (Amb=1) fraction: {train_df['Amb'].mean():.4f}" if "Amb" in train_df.columns else "",
+        f"- Feedback=1 fraction: {train_df['Feedback'].mean():.4f}"
+        if "Feedback" in train_df.columns
+        else "",
+        f"- Ambiguous (Amb=1) fraction: {train_df['Amb'].mean():.4f}"
+        if "Amb" in train_df.columns
+        else "",
         "",
         "## Key Statistical Associations (Non-Causal)",
         f"- Pearson corr(`ev_diff_symlog`, `bRate`): **{ev_corr:.4f}**",
@@ -315,7 +372,9 @@ def generate_eda_plots_and_report(
         "- `reports/figures/eda_complexity_vs_brate.png`",
     ]
     report_path = resolve_path("EDA_REPORT.md")
-    report_path.write_text("\n".join(l for l in lines if l is not None) + "\n", encoding="utf-8")
+    report_path.write_text(
+        "\n".join(l for l in lines if l is not None) + "\n", encoding="utf-8"
+    )
     return report_path
 
 
@@ -333,8 +392,17 @@ def generate_evaluation_plots(
     # 1. Model comparison bar chart (CV RMSE)
     df_sorted = model_comparison_df.sort_values("cv_rmse_mean", ascending=True)
     fig, ax = plt.subplots(figsize=(9, 5.2))
-    colors = ["#16a34a" if m == best_model_name else "#3b82f6" for m in df_sorted["model_name"]]
-    ax.barh(df_sorted["model_name"], df_sorted["cv_rmse_mean"], xerr=df_sorted["cv_rmse_std"], color=colors, alpha=0.9)
+    colors = [
+        "#16a34a" if m == best_model_name else "#3b82f6"
+        for m in df_sorted["model_name"]
+    ]
+    ax.barh(
+        df_sorted["model_name"],
+        df_sorted["cv_rmse_mean"],
+        xerr=df_sorted["cv_rmse_std"],
+        color=colors,
+        alpha=0.9,
+    )
     ax.invert_yaxis()
     ax.set_xlabel("Cross-Validated RMSE (lower is better)")
     ax.set_title("Model Comparison (5-Fold GroupKFold CV RMSE ± Std)")
@@ -377,7 +445,15 @@ def generate_evaluation_plots(
     cal_df = compute_calibration_bins(y_test, y_pred_test, n_bins=10).dropna()
     fig, ax = plt.subplots(figsize=(6.5, 5.2))
     ax.plot([0, 1], [0, 1], "k--", linewidth=1.2, label="Perfect agreement")
-    ax.plot(cal_df["mean_predicted"], cal_df["mean_observed"], "o-", color="#16a34a", linewidth=2, markersize=7, label=best_model_name)
+    ax.plot(
+        cal_df["mean_predicted"],
+        cal_df["mean_observed"],
+        "o-",
+        color="#16a34a",
+        linewidth=2,
+        markersize=7,
+        label=best_model_name,
+    )
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.set_xlabel("Mean Predicted bRate (Bin)")

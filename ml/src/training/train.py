@@ -67,17 +67,19 @@ def evaluate_model_cv(
 
         m_clip = compute_regression_metrics(y_va, pred_clip)
         m_raw = compute_regression_metrics(y_va, pred_raw)
-        fold_rows.append({
-            "model_name": model_name,
-            "fold": f,
-            "n_val": int(val_mask.sum()),
-            "rmse": m_clip["rmse"],
-            "raw_rmse": m_raw["rmse"],
-            "mae": m_clip["mae"],
-            "r2": m_clip["r2"],
-            "fractional_ce": m_clip["fractional_ce"],
-            "pearson_r": m_clip["pearson_r"],
-        })
+        fold_rows.append(
+            {
+                "model_name": model_name,
+                "fold": f,
+                "n_val": int(val_mask.sum()),
+                "rmse": m_clip["rmse"],
+                "raw_rmse": m_raw["rmse"],
+                "mae": m_clip["mae"],
+                "r2": m_clip["r2"],
+                "fractional_ce": m_clip["fractional_ce"],
+                "pearson_r": m_clip["pearson_r"],
+            }
+        )
 
     duration = time.perf_counter() - t0
     oof_metrics = compute_regression_metrics(y_train, oof_preds)
@@ -112,7 +114,9 @@ def run_model_comparison(
     cfg = load_yaml(training_config_path)
     seed = int(cfg["seed"])
     set_global_seed(seed)
-    n_jobs = get_safe_cpu_threads(int(cfg["max_cpu_threads"]), int(cfg["reserve_cpu_threads"]))
+    n_jobs = get_safe_cpu_threads(
+        int(cfg["max_cpu_threads"]), int(cfg["reserve_cpu_threads"])
+    )
     target_col = "bRate"
 
     train_df = full_df[full_df["split"] == "train"].reset_index(drop=True)
@@ -148,7 +152,13 @@ def run_model_comparison(
     for model_name, enabled in candidates:
         if not enabled:
             continue
-        logger.info("[%s] Evaluating %s via %d-fold GroupKFold CV (n_jobs=%d)...", variant_name, model_name, len(np.unique(folds)), n_jobs)
+        logger.info(
+            "[%s] Evaluating %s via %d-fold GroupKFold CV (n_jobs=%d)...",
+            variant_name,
+            model_name,
+            len(np.unique(folds)),
+            n_jobs,
+        )
         try:
             summary, fold_rows, oof_preds = evaluate_model_cv(
                 model_name=model_name,
@@ -173,26 +183,34 @@ def run_model_comparison(
                 summary["training_time_sec"],
             )
             # Immediate checkpoint of progress
-            atomic_write_json(ckpt_dir / f"cv_checkpoint_{variant_name}_{model_name}.json", summary)
+            atomic_write_json(
+                ckpt_dir / f"cv_checkpoint_{variant_name}_{model_name}.json", summary
+            )
         except Exception as exc:  # noqa: BLE001  # Isolate failed candidate with explicit status='failed'
             logger.error("  -> %s FAILED: %s", model_name, exc)
-            summaries.append({
-                "model_name": model_name,
-                "cv_rmse_mean": np.nan,
-                "cv_rmse_std": np.nan,
-                "cv_oof_rmse": np.nan,
-                "cv_raw_oof_rmse": np.nan,
-                "cv_mae_mean": np.nan,
-                "cv_r2_mean": np.nan,
-                "cv_fractional_ce_mean": np.nan,
-                "cv_pearson_r_mean": np.nan,
-                "cv_spearman_r_oof": np.nan,
-                "training_time_sec": 0.0,
-                "status": "failed",
-                "error": str(exc),
-            })
+            summaries.append(
+                {
+                    "model_name": model_name,
+                    "cv_rmse_mean": np.nan,
+                    "cv_rmse_std": np.nan,
+                    "cv_oof_rmse": np.nan,
+                    "cv_raw_oof_rmse": np.nan,
+                    "cv_mae_mean": np.nan,
+                    "cv_r2_mean": np.nan,
+                    "cv_fractional_ce_mean": np.nan,
+                    "cv_pearson_r_mean": np.nan,
+                    "cv_spearman_r_oof": np.nan,
+                    "training_time_sec": 0.0,
+                    "status": "failed",
+                    "error": str(exc),
+                }
+            )
 
-    comp_df = pd.DataFrame(summaries).sort_values("cv_rmse_mean", ascending=True, na_position="last").reset_index(drop=True)
+    comp_df = (
+        pd.DataFrame(summaries)
+        .sort_values("cv_rmse_mean", ascending=True, na_position="last")
+        .reset_index(drop=True)
+    )
     folds_df = pd.DataFrame(all_folds)
 
     suffix = "" if variant_name == "objective" else f"_{variant_name}"

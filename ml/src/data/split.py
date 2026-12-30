@@ -23,10 +23,15 @@ from src.utils.reproducibility import atomic_write_json, utc_now_iso
 logger = get_logger("human_exe_ml.split")
 
 
-def canonical_gamble_signature(dist: list[list[float]], decimals: int = 6) -> tuple[tuple[float, float], ...]:
+def canonical_gamble_signature(
+    dist: list[list[float]], decimals: int = 6
+) -> tuple[tuple[float, float], ...]:
     """Return a canonical sorted tuple of (outcome, probability) after consolidating duplicates."""
     outcomes, probs = consolidate_distribution(dist, decimals=decimals)
-    pairs = sorted((round(float(x), decimals), round(float(p), decimals)) for x, p in zip(outcomes, probs))
+    pairs = sorted(
+        (round(float(x), decimals), round(float(p), decimals))
+        for x, p in zip(outcomes, probs)
+    )
     return tuple(pairs)
 
 
@@ -76,14 +81,18 @@ def create_group_splits(
     test_groups = set(out.loc[out["split"] == "test", "group_id"])
     overlap = train_groups & test_groups
     if overlap:
-        raise RuntimeError(f"Group leakage detected between train and test: {len(overlap)} overlapping groups!")
+        raise RuntimeError(
+            f"Group leakage detected between train and test: {len(overlap)} overlapping groups!"
+        )
 
     # Grouped K-Fold strictly inside train
     train_mask = out["split"] == "train"
     train_sub = out.loc[train_mask]
     gkf = GroupKFold(n_splits=cv_folds)
     fold_assignments = np.full(len(train_sub), -1, dtype=int)
-    for fold, (_, val_pos) in enumerate(gkf.split(train_sub, groups=train_sub["group_id"])):
+    for fold, (_, val_pos) in enumerate(
+        gkf.split(train_sub, groups=train_sub["group_id"])
+    ):
         fold_assignments[val_pos] = fold
     out.loc[train_mask, "cv_fold"] = fold_assignments
 
@@ -93,7 +102,9 @@ def create_group_splits(
         for f2 in range(f1 + 1, cv_folds):
             g2 = set(out.loc[out["cv_fold"] == f2, "group_id"])
             if g1 & g2:
-                raise RuntimeError(f"Group leakage detected between fold {f1} and fold {f2}!")
+                raise RuntimeError(
+                    f"Group leakage detected between fold {f1} and fold {f2}!"
+                )
 
     splits_dir = resolve_path("data/splits")
     splits_dir.mkdir(parents=True, exist_ok=True)

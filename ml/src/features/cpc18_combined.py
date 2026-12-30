@@ -70,7 +70,9 @@ def build_cpc18_combined_features(
 ) -> CPC18CombinedResult:
     """Build combined CPC18 feature matrix for a given ablation mode."""
     if mode not in VALID_FEATURE_MODES:
-        raise TemporalPipelineError(f"Invalid feature mode {mode!r}; expected one of {VALID_FEATURE_MODES}")
+        raise TemporalPipelineError(
+            f"Invalid feature mode {mode!r}; expected one of {VALID_FEATURE_MODES}"
+        )
 
     # Single canonical condition-aware chronological ordering shared across context & history
     ordered = assign_chronology(df)
@@ -84,23 +86,45 @@ def build_cpc18_combined_features(
         context_df = build_cpc18_context_features(ordered).reset_index(drop=True)
 
     if mode in ("HISTORY_ONLY", "CONTEXT_PLUS_HISTORY"):
-        temp_res = build_cpc18_temporal_features(ordered, windows=windows, include_predecision_context=False)
+        temp_res = build_cpc18_temporal_features(
+            ordered, windows=windows, include_predecision_context=False
+        )
         history_df = temp_res.features.reset_index(drop=True)
         audit_df = temp_res.audit_metadata.reset_index(drop=True)
 
         # Explicit presence indicators distinguishing "no prior observations" from "observed 0.0"
         cold_df = pd.DataFrame(
             {
-                "has_prior_game_obs": (history_df["prior_trial_count_game"] > 0.0).astype(np.float64),
-                "has_prior_subj_obs": (history_df["prior_trial_count_subj"] > 0.0).astype(np.float64),
-                "has_prior_game_feedback": history_df["hist_displayed_payoff_mean_game"].notna().astype(np.float64),
-                "has_prior_subj_feedback": history_df["hist_displayed_payoff_mean_subj"].notna().astype(np.float64),
+                "has_prior_game_obs": (
+                    history_df["prior_trial_count_game"] > 0.0
+                ).astype(np.float64),
+                "has_prior_subj_obs": (
+                    history_df["prior_trial_count_subj"] > 0.0
+                ).astype(np.float64),
+                "has_prior_game_feedback": history_df["hist_displayed_payoff_mean_game"]
+                .notna()
+                .astype(np.float64),
+                "has_prior_subj_feedback": history_df["hist_displayed_payoff_mean_subj"]
+                .notna()
+                .astype(np.float64),
             }
         )
     else:
         audit_cols = [
             c
-            for c in ("SubjID", "GameID", "Set", "Condition", "chrono_phase", "chrono_step", "Order", "Trial", "block", "Feedback", "B")
+            for c in (
+                "SubjID",
+                "GameID",
+                "Set",
+                "Condition",
+                "chrono_phase",
+                "chrono_step",
+                "Order",
+                "Trial",
+                "block",
+                "Feedback",
+                "B",
+            )
             if c in ordered.columns
         ]
         audit_df = ordered[audit_cols].reset_index(drop=True)
@@ -114,9 +138,13 @@ def build_cpc18_combined_features(
 
     combined = pd.concat(parts, axis=1)
 
-    leaked = set(combined.columns) & (set(FORBIDDEN_CURRENT_TRIAL_COLS) | set(IDENTIFIER_COLS))
+    leaked = set(combined.columns) & (
+        set(FORBIDDEN_CURRENT_TRIAL_COLS) | set(IDENTIFIER_COLS)
+    )
     if leaked:
-        raise TemporalPipelineError(f"Forbidden column(s) leaked into combined matrix: {sorted(leaked)}")
+        raise TemporalPipelineError(
+            f"Forbidden column(s) leaked into combined matrix: {sorted(leaked)}"
+        )
 
     return CPC18CombinedResult(
         mode=mode,

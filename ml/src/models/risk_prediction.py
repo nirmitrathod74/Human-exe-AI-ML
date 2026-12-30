@@ -43,17 +43,27 @@ def build_model_pipeline(
 
     if model_name == "ridge":
         alpha = p.pop("alpha", 10.0)
-        return Pipeline([
-            ("preprocessor", build_linear_preprocessor(num_cols, cat_cols, scaler="robust")),
-            ("model", Ridge(alpha=alpha, **p)),
-        ])
+        return Pipeline(
+            [
+                (
+                    "preprocessor",
+                    build_linear_preprocessor(num_cols, cat_cols, scaler="robust"),
+                ),
+                ("model", Ridge(alpha=alpha, **p)),
+            ]
+        )
 
     if model_name == "fractional_logit":
         l2_alpha = p.pop("l2_alpha", 0.01)
-        return Pipeline([
-            ("preprocessor", build_linear_preprocessor(num_cols, cat_cols, scaler="robust")),
-            ("model", FractionalLogisticRegressor(l2_alpha=l2_alpha, **p)),
-        ])
+        return Pipeline(
+            [
+                (
+                    "preprocessor",
+                    build_linear_preprocessor(num_cols, cat_cols, scaler="robust"),
+                ),
+                ("model", FractionalLogisticRegressor(l2_alpha=l2_alpha, **p)),
+            ]
+        )
 
     if model_name == "random_forest":
         defaults = {
@@ -64,10 +74,12 @@ def build_model_pipeline(
             "n_jobs": n_jobs,
         }
         defaults.update(p)
-        return Pipeline([
-            ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
-            ("model", RandomForestRegressor(**defaults)),
-        ])
+        return Pipeline(
+            [
+                ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
+                ("model", RandomForestRegressor(**defaults)),
+            ]
+        )
 
     if model_name == "extra_trees":
         defaults = {
@@ -78,10 +90,12 @@ def build_model_pipeline(
             "n_jobs": n_jobs,
         }
         defaults.update(p)
-        return Pipeline([
-            ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
-            ("model", ExtraTreesRegressor(**defaults)),
-        ])
+        return Pipeline(
+            [
+                ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
+                ("model", ExtraTreesRegressor(**defaults)),
+            ]
+        )
 
     if model_name == "hist_gbr":
         defaults = {
@@ -92,13 +106,16 @@ def build_model_pipeline(
             "random_state": seed,
         }
         defaults.update(p)
-        return Pipeline([
-            ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
-            ("model", HistGradientBoostingRegressor(**defaults)),
-        ])
+        return Pipeline(
+            [
+                ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
+                ("model", HistGradientBoostingRegressor(**defaults)),
+            ]
+        )
 
     if model_name == "xgboost":
         import xgboost as xgb
+
         defaults = {
             "n_estimators": 500,
             "max_depth": 6,
@@ -114,13 +131,16 @@ def build_model_pipeline(
             "objective": "reg:squarederror",
         }
         defaults.update(p)
-        return Pipeline([
-            ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
-            ("model", xgb.XGBRegressor(**defaults)),
-        ])
+        return Pipeline(
+            [
+                ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
+                ("model", xgb.XGBRegressor(**defaults)),
+            ]
+        )
 
     if model_name == "lightgbm":
         import lightgbm as lgb
+
         defaults = {
             "n_estimators": 500,
             "num_leaves": 31,
@@ -137,13 +157,16 @@ def build_model_pipeline(
             "verbose": -1,
         }
         defaults.update(p)
-        return Pipeline([
-            ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
-            ("model", lgb.LGBMRegressor(**defaults)),
-        ])
+        return Pipeline(
+            [
+                ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
+                ("model", lgb.LGBMRegressor(**defaults)),
+            ]
+        )
 
     if model_name == "catboost":
         from catboost import CatBoostRegressor
+
         defaults = {
             "iterations": 600,
             "depth": 6,
@@ -156,10 +179,12 @@ def build_model_pipeline(
             "allow_writing_files": False,
         }
         defaults.update(p)
-        return Pipeline([
-            ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
-            ("model", CatBoostRegressor(**defaults)),
-        ])
+        return Pipeline(
+            [
+                ("preprocessor", build_tree_preprocessor(num_cols, cat_cols)),
+                ("model", CatBoostRegressor(**defaults)),
+            ]
+        )
 
     if model_name == "mlp":
         defaults = {
@@ -174,9 +199,14 @@ def build_model_pipeline(
             "random_state": seed,
         }
         defaults.update(p)
-        return Pipeline([
-            ("preprocessor", build_linear_preprocessor(num_cols, cat_cols, scaler="standard")),
-            ("model", MLPRegressor(**defaults)),
-        ])
+        return Pipeline(
+            [
+                (
+                    "preprocessor",
+                    build_linear_preprocessor(num_cols, cat_cols, scaler="standard"),
+                ),
+                ("model", MLPRegressor(**defaults)),
+            ]
+        )
 
     raise ValueError(f"Unknown model name: {model_name!r}")

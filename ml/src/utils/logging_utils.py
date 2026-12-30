@@ -9,7 +9,9 @@ from pathlib import Path
 from src.utils.config import ML_ROOT
 
 
-def get_logger(name: str = "human_exe_ml", log_file: str | Path | None = None) -> logging.Logger:
+def get_logger(
+    name: str = "human_exe_ml", log_file: str | Path | None = None
+) -> logging.Logger:
     """Create or retrieve a configured logger writing to console and log file."""
     logger = logging.getLogger(name)
     if logger.handlers:

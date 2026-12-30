@@ -49,12 +49,17 @@ def compute_cpc18_extended_features(
     same_prev = (prev_b_s == prev_b2_s).astype(np.float64)
     valid_pair_s = prev_b_s.notna() & prev_b2_s.notna()
     win_stay_prev_s = np.where(valid_pair_s & (prev_pay2_s > 0.0), same_prev, np.nan)
-    lose_shift_prev_s = np.where(valid_pair_s & (prev_pay2_s < 0.0), 1.0 - same_prev, np.nan)
+    lose_shift_prev_s = np.where(
+        valid_pair_s & (prev_pay2_s < 0.0), 1.0 - same_prev, np.nan
+    )
 
     # Smoothed historical B rate (Beta(alpha, beta) prior)
     prior_cnt_s = grp_s.cumcount().to_numpy(dtype=np.float64)
     cum_b_s = (
-        prev_b_s.fillna(0.0).groupby(subj, sort=False).cumsum().to_numpy(dtype=np.float64)
+        prev_b_s.fillna(0.0)
+        .groupby(subj, sort=False)
+        .cumsum()
+        .to_numpy(dtype=np.float64)
     )
     smoothed_b_s = (cum_b_s + alpha) / (prior_cnt_s + alpha + beta)
 
@@ -62,7 +67,12 @@ def compute_cpc18_extended_features(
     grp_g = ordered.groupby(subj_game, sort=False)
     prior_cnt_g = grp_g.cumcount().to_numpy(dtype=np.float64)
     prev_b_g = grp_g["B"].shift(1).astype(np.float64)
-    cum_b_g = prev_b_g.fillna(0.0).groupby(subj_game, sort=False).cumsum().to_numpy(dtype=np.float64)
+    cum_b_g = (
+        prev_b_g.fillna(0.0)
+        .groupby(subj_game, sort=False)
+        .cumsum()
+        .to_numpy(dtype=np.float64)
+    )
     smoothed_b_g = (cum_b_g + alpha) / (prior_cnt_g + alpha + beta)
 
     # Risk-seeking direction from observable a_std vs b_std (NaN when Amb == 1 or equal std!)
@@ -70,7 +80,10 @@ def compute_cpc18_extended_features(
     a_std = context_df["a_std"].to_numpy(dtype=np.float64)
     b_std = context_df["b_std"].to_numpy(dtype=np.float64)
     b_is_riskier = np.where(
-        (amb == 0.0) & np.isfinite(a_std) & np.isfinite(b_std) & (np.abs(b_std - a_std) > 1e-9),
+        (amb == 0.0)
+        & np.isfinite(a_std)
+        & np.isfinite(b_std)
+        & (np.abs(b_std - a_std) > 1e-9),
         (b_std > a_std).astype(np.float64),
         np.nan,
     )
@@ -79,7 +92,11 @@ def compute_cpc18_extended_features(
         np.nan,
         np.where(b_is_riskier == 1.0, b.to_numpy(), 1.0 - b.to_numpy()),
     )
-    prev_chose_riskier_s = pd.Series(chose_riskier_cur, index=ordered.index).groupby(subj, sort=False).shift(1)
+    prev_chose_riskier_s = (
+        pd.Series(chose_riskier_cur, index=ordered.index)
+        .groupby(subj, sort=False)
+        .shift(1)
+    )
 
     # Certainty preference (only when exactly one option is known-certain and Amb == 0)
     a_cert = context_df["a_is_certain"].to_numpy(dtype=np.float64)
@@ -90,14 +107,32 @@ def compute_cpc18_extended_features(
         np.where(b_cert == 1.0, b.to_numpy(), 1.0 - b.to_numpy()),
         np.nan,
     )
-    prev_chose_cert_s = pd.Series(chose_cert_cur, index=ordered.index).groupby(subj, sort=False).shift(1)
+    prev_chose_cert_s = (
+        pd.Series(chose_cert_cur, index=ordered.index)
+        .groupby(subj, sort=False)
+        .shift(1)
+    )
 
     # Feedback-conditioned historical B rate
-    b_on_fb1 = pd.Series(np.where(fb.to_numpy() == 1.0, b.to_numpy(), np.nan), index=ordered.index).groupby(subj, sort=False).shift(1)
-    b_on_fb0 = pd.Series(np.where(fb.to_numpy() == 0.0, b.to_numpy(), np.nan), index=ordered.index).groupby(subj, sort=False).shift(1)
+    b_on_fb1 = (
+        pd.Series(
+            np.where(fb.to_numpy() == 1.0, b.to_numpy(), np.nan), index=ordered.index
+        )
+        .groupby(subj, sort=False)
+        .shift(1)
+    )
+    b_on_fb0 = (
+        pd.Series(
+            np.where(fb.to_numpy() == 0.0, b.to_numpy(), np.nan), index=ordered.index
+        )
+        .groupby(subj, sort=False)
+        .shift(1)
+    )
 
     # Lagged reward sensitivity indicator (did reward_diff > 0 at t-1 match choice at t-1)
-    prev_rd_pos = np.where(prev_rd_s.notna(), (prev_rd_s > 0.0).astype(np.float64), np.nan)
+    prev_rd_pos = np.where(
+        prev_rd_s.notna(), (prev_rd_s > 0.0).astype(np.float64), np.nan
+    )
 
     # Assemble helper DataFrame for fast expanding/rolling
     aux = pd.DataFrame(
@@ -116,10 +151,22 @@ def compute_cpc18_extended_features(
     ga = aux.groupby("SubjID", sort=False)
 
     def _exp_mean(col: str) -> np.ndarray:
-        return ga[col].expanding(min_periods=1).mean().reset_index(level=0, drop=True).to_numpy(dtype=np.float32)
+        return (
+            ga[col]
+            .expanding(min_periods=1)
+            .mean()
+            .reset_index(level=0, drop=True)
+            .to_numpy(dtype=np.float32)
+        )
 
     def _roll_mean(col: str, w: int) -> np.ndarray:
-        return ga[col].rolling(window=w, min_periods=1).mean().reset_index(level=0, drop=True).to_numpy(dtype=np.float32)
+        return (
+            ga[col]
+            .rolling(window=w, min_periods=1)
+            .mean()
+            .reset_index(level=0, drop=True)
+            .to_numpy(dtype=np.float32)
+        )
 
     out = pd.DataFrame(
         {
@@ -139,7 +186,10 @@ def compute_cpc18_extended_features(
             "hist_certainty_pref_rate_subj": _exp_mean("ct"),
             "hist_choice_b_rate_fb1_subj": _exp_mean("b1"),
             "hist_choice_b_rate_fb0_subj": _exp_mean("b0"),
-            "prev_fb_x_prev_pay_subj": (prev_fb_s.to_numpy(dtype=np.float64) * np.nan_to_num(aux["pay_prev"].to_numpy(), nan=0.0)).astype(np.float32),
+            "prev_fb_x_prev_pay_subj": (
+                prev_fb_s.to_numpy(dtype=np.float64)
+                * np.nan_to_num(aux["pay_prev"].to_numpy(), nan=0.0)
+            ).astype(np.float32),
         }
     )
     assert len(out) == n

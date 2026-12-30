@@ -22,13 +22,17 @@ from src.recovery.manifest import RecoveryManifest, SealedTestReceipt, utc_now_i
 class CheckpointManager:
     """Coordinates versioned manifests, atomic predictions + sidecars, pause flags, and sealed test state."""
 
-    def __init__(self, exp_dir: Path, manifest_name: str = "recovery_manifest.json") -> None:
+    def __init__(
+        self, exp_dir: Path, manifest_name: str = "recovery_manifest.json"
+    ) -> None:
         self.exp_dir = Path(exp_dir)
         self.ckpt_dir = self.exp_dir / "checkpoints"
         self.manifest_path = self.exp_dir / manifest_name
         self.pause_flag_path = self.exp_dir / "pause.requested"
 
-    def load_or_create_manifest(self, run_id: str, pipeline_version: str = "issue08_cpc18_v1") -> RecoveryManifest:
+    def load_or_create_manifest(
+        self, run_id: str, pipeline_version: str = "issue08_cpc18_v1"
+    ) -> RecoveryManifest:
         if self.manifest_path.exists():
             return RecoveryManifest.load(self.manifest_path)
         return RecoveryManifest(run_id=run_id, pipeline_version=pipeline_version)
@@ -62,7 +66,9 @@ class CheckpointManager:
         """Atomically persist prediction `.npy` AND a verified sidecar metadata JSON."""
         npy_path = self.ckpt_dir / f"val_pred_{name}.npy"
         sidecar_path = self.ckpt_dir / f"val_pred_{name}.meta.json"
-        digest = atomic_save_npy(npy_path, preds, expected_len=expected_len, prob_bounds=(0.0, 1.0))
+        digest = atomic_save_npy(
+            npy_path, preds, expected_len=expected_len, prob_bounds=(0.0, 1.0)
+        )
         meta = {
             "name": name,
             "file": npy_path.name,
@@ -95,9 +101,15 @@ class CheckpointManager:
             return None
         try:
             meta = load_json_verified(sidecar_path)
-            if expected_schema_checksum is not None and meta.get("schema_checksum") != expected_schema_checksum:
+            if (
+                expected_schema_checksum is not None
+                and meta.get("schema_checksum") != expected_schema_checksum
+            ):
                 return None
-            if expected_config_checksum is not None and meta.get("config_checksum") != expected_config_checksum:
+            if (
+                expected_config_checksum is not None
+                and meta.get("config_checksum") != expected_config_checksum
+            ):
                 return None
             check = validate_prediction_npy(
                 npy_path,
@@ -139,7 +151,9 @@ class CheckpointManager:
         metrics_artifact_path: Path,
     ) -> None:
         if not metrics_artifact_path.exists():
-            raise RecoveryIntegrityError(f"Metrics artifact missing: {metrics_artifact_path}")
+            raise RecoveryIntegrityError(
+                f"Metrics artifact missing: {metrics_artifact_path}"
+            )
         receipt = SealedTestReceipt(
             status="COMPLETED",
             frozen_config_checksum=frozen_config_checksum,
@@ -170,16 +184,30 @@ class CheckpointManager:
             mf = self.load_or_create_manifest(run_id=run_id)
             cache = plan.get("cache_validation", {})
             if cache.get("valid"):
-                mf.dataset_checksum = mf.dataset_checksum or EXPECTED_RAW_SHA_IF_SET(cache)
-                mf.feature_schema_checksum = mf.feature_schema_checksum or cache.get("schema_version")
+                mf.dataset_checksum = mf.dataset_checksum or EXPECTED_RAW_SHA_IF_SET(
+                    cache
+                )
+                mf.feature_schema_checksum = mf.feature_schema_checksum or cache.get(
+                    "schema_version"
+                )
 
             stage_map = plan.get("stage_status", {})
             for stage_name, st_val in stage_map.items():
-                if stage_name == "FINAL_TEST" and mf.sealed_test_receipt.get("status") == "COMPLETED":
+                if (
+                    stage_name == "FINAL_TEST"
+                    and mf.sealed_test_receipt.get("status") == "COMPLETED"
+                ):
                     # Never downgrade or alter a finalized sealed test receipt
                     mf.stage_status["FINAL_TEST"] = "COMPLETED"
                     continue
-                if st_val in ("COMPLETED", "INTERRUPTED", "PENDING", "FAILED", "SKIPPED", "INVALIDATED"):
+                if st_val in (
+                    "COMPLETED",
+                    "INTERRUPTED",
+                    "PENDING",
+                    "FAILED",
+                    "SKIPPED",
+                    "INVALIDATED",
+                ):
                     mf.stage_status[stage_name] = st_val
                     if st_val == "COMPLETED":
                         mf.last_successful_stage = stage_name
@@ -188,14 +216,18 @@ class CheckpointManager:
                 mf.completed_trials[fam_key] = int(fp.get("completed_trials", 0))
                 mf.failed_trials[fam_key] = int(fp.get("failed_trials", 0))
                 mf.pruned_trials[fam_key] = int(fp.get("pruned_trials", 0))
-                mf.remaining_trials[fam_key] = int(fp.get("remaining_successful_trials", 0))
+                mf.remaining_trials[fam_key] = int(
+                    fp.get("remaining_successful_trials", 0)
+                )
                 if fp.get("best_validation_metric") is not None:
                     mf.best_validation_metric[fam_key] = fp["best_validation_metric"]
 
             # Keep last_successful_stage aligned to canonical stage order when complete
             from src.recovery.manifest import PIPELINE_STAGES
 
-            done_ordered = [s for s in PIPELINE_STAGES if mf.stage_status.get(s) == "COMPLETED"]
+            done_ordered = [
+                s for s in PIPELINE_STAGES if mf.stage_status.get(s) == "COMPLETED"
+            ]
             if done_ordered:
                 mf.last_successful_stage = done_ordered[-1]
 

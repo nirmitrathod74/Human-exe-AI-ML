@@ -43,7 +43,12 @@ class InferenceExecutor:
     work continues counting against resource capacity until the native call actually exits.
     """
 
-    def __init__(self, max_concurrency: int = 4, max_queue: int = 32, queue_timeout_s: float = 2.0) -> None:
+    def __init__(
+        self,
+        max_concurrency: int = 4,
+        max_queue: int = 32,
+        queue_timeout_s: float = 2.0,
+    ) -> None:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be >= 1.")
         if max_queue < 0:
@@ -85,17 +90,23 @@ class InferenceExecutor:
             if self._active >= self.max_concurrency:
                 if self._waiting >= self.max_queue:
                     self.rejected_count += 1
-                    raise InferenceOverloadError("Inference queue is full; please retry shortly.")
+                    raise InferenceOverloadError(
+                        "Inference queue is full; please retry shortly."
+                    )
                 self._waiting += 1
                 try:
                     while self._active >= self.max_concurrency and not self._closed:
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
                             self.timeout_count += 1
-                            raise InferenceOverloadError("Timed out waiting for inference capacity.")
+                            raise InferenceOverloadError(
+                                "Timed out waiting for inference capacity."
+                            )
                         self._cond.wait(timeout=remaining)
                     if self._closed:
-                        raise InferenceOverloadError("Inference service is shutting down.")
+                        raise InferenceOverloadError(
+                            "Inference service is shutting down."
+                        )
                 finally:
                     self._waiting -= 1
             self._active += 1
@@ -113,15 +124,21 @@ def _validate_dataframe_columns(df: pd.DataFrame, feature_cols: list[str]) -> No
     """Explicitly reject missing, duplicate, or extra feature columns instead of silent coercion."""
     cols = list(df.columns)
     if len(cols) != len(set(cols)):
-        raise SchemaCompatibilityError("Inference DataFrame contains duplicate feature columns.")
+        raise SchemaCompatibilityError(
+            "Inference DataFrame contains duplicate feature columns."
+        )
     expected_set = set(feature_cols)
     actual_set = set(cols)
     missing = expected_set - actual_set
     extra = actual_set - expected_set
     if missing:
-        raise SchemaCompatibilityError(f"Missing {len(missing)} required inference feature(s): {sorted(missing)[:5]}")
+        raise SchemaCompatibilityError(
+            f"Missing {len(missing)} required inference feature(s): {sorted(missing)[:5]}"
+        )
     if extra:
-        raise SchemaCompatibilityError(f"Unexpected {len(extra)} extra inference feature(s): {sorted(extra)[:5]}")
+        raise SchemaCompatibilityError(
+            f"Unexpected {len(extra)} extra inference feature(s): {sorted(extra)[:5]}"
+        )
 
 
 def _validate_numeric_feature_values(X: pd.DataFrame, feature_cols: list[str]) -> None:
@@ -130,7 +147,9 @@ def _validate_numeric_feature_values(X: pd.DataFrame, feature_cols: list[str]) -
         if c not in CATEGORICAL_FEATURE_COLS:
             arr = X[c].to_numpy(dtype=np.float64)
             if not np.all(np.isfinite(arr)):
-                raise SchemaCompatibilityError(f"Non-finite feature value computed for '{c}'.")
+                raise SchemaCompatibilityError(
+                    f"Non-finite feature value computed for '{c}'."
+                )
 
 
 class RiskChoicePredictor:
@@ -170,7 +189,9 @@ class RiskChoicePredictor:
                         f"Trained model artifact not found at {self.model_path}. Run `python run_pipeline.py --all` first."
                     )
                 if self.metadata_path.exists():
-                    self.metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))
+                    self.metadata = json.loads(
+                        self.metadata_path.read_text(encoding="utf-8")
+                    )
 
                 trusted_sha = self._explicit_sha or self.metadata.get("model_sha256")
                 expected_size = self.metadata.get("model_size_bytes")
@@ -181,26 +202,48 @@ class RiskChoicePredictor:
                     expected_size_bytes=expected_size,
                 )
                 bundle = _safe_load_bytes_to_model(canonical, str(trusted_sha))
-                if not isinstance(bundle, dict) or "model" not in bundle or "feature_columns" not in bundle:
-                    raise ArtifactIntegrityError("Loaded risk-choice bundle lacks required 'model'/'feature_columns' keys.")
+                if (
+                    not isinstance(bundle, dict)
+                    or "model" not in bundle
+                    or "feature_columns" not in bundle
+                ):
+                    raise ArtifactIntegrityError(
+                        "Loaded risk-choice bundle lacks required 'model'/'feature_columns' keys."
+                    )
                 if not hasattr(bundle["model"], "predict"):
-                    raise ArtifactIntegrityError("Loaded estimator does not expose a .predict() interface.")
+                    raise ArtifactIntegrityError(
+                        "Loaded estimator does not expose a .predict() interface."
+                    )
                 fcols = bundle["feature_columns"]
-                if not isinstance(fcols, list) or not fcols or len(fcols) != len(set(fcols)):
-                    raise SchemaCompatibilityError("Loaded bundle has invalid or duplicate 'feature_columns'.")
+                if (
+                    not isinstance(fcols, list)
+                    or not fcols
+                    or len(fcols) != len(set(fcols))
+                ):
+                    raise SchemaCompatibilityError(
+                        "Loaded bundle has invalid or duplicate 'feature_columns'."
+                    )
                 self.bundle = bundle
                 self.load_count += 1
-                METRICS.record_ml_load((time.perf_counter_ns() - t0) / 1_000_000.0, success=True)
+                METRICS.record_ml_load(
+                    (time.perf_counter_ns() - t0) / 1_000_000.0, success=True
+                )
             except ArtifactIntegrityError:
                 METRICS.record_ml_error("integrity")
-                METRICS.record_ml_load((time.perf_counter_ns() - t0) / 1_000_000.0, success=False)
+                METRICS.record_ml_load(
+                    (time.perf_counter_ns() - t0) / 1_000_000.0, success=False
+                )
                 raise
             except SchemaCompatibilityError:
                 METRICS.record_ml_error("schema_mismatch")
-                METRICS.record_ml_load((time.perf_counter_ns() - t0) / 1_000_000.0, success=False)
+                METRICS.record_ml_load(
+                    (time.perf_counter_ns() - t0) / 1_000_000.0, success=False
+                )
                 raise
             except Exception:
-                METRICS.record_ml_load((time.perf_counter_ns() - t0) / 1_000_000.0, success=False)
+                METRICS.record_ml_load(
+                    (time.perf_counter_ns() - t0) / 1_000_000.0, success=False
+                )
                 raise
 
     @property
@@ -213,8 +256,16 @@ class RiskChoicePredictor:
         with self._lock:
             self.bundle = None
 
-    def _validate_and_clip(self, raw_arr: np.ndarray, bundle: dict[str, Any], *, expected_size: int | None = None) -> np.ndarray:
-        if raw_arr.ndim != 1 or (expected_size is not None and raw_arr.size != expected_size):
+    def _validate_and_clip(
+        self,
+        raw_arr: np.ndarray,
+        bundle: dict[str, Any],
+        *,
+        expected_size: int | None = None,
+    ) -> np.ndarray:
+        if raw_arr.ndim != 1 or (
+            expected_size is not None and raw_arr.size != expected_size
+        ):
             METRICS.record_ml_error("invalid_output")
             log_event(
                 "ml_invalid_output",

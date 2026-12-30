@@ -22,7 +22,9 @@ from src.data.goemotions_loader import (
 @pytest.fixture(autouse=True)
 def forbid_optimizer(monkeypatch: pytest.MonkeyPatch) -> None:
     def _blocked(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("scipy.optimize.minimize is strictly forbidden in Issue 06.1 tests")
+        raise AssertionError(
+            "scipy.optimize.minimize is strictly forbidden in Issue 06.1 tests"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _blocked)
 
@@ -84,14 +86,18 @@ def test_official_goemotions_splits_loaded_and_validated() -> None:
     assert ds.test.cross_split_dup_count > 0
 
     # Neutral co-occurrence tracked without altering ground-truth multi-hot targets
-    assert ds.train.neutral_with_other_count == int(ds.train.df["has_neutral_and_other"].sum())
+    assert ds.train.neutral_with_other_count == int(
+        ds.train.df["has_neutral_and_other"].sum()
+    )
 
     # Training-only label frequencies
     assert len(ds.train_label_frequencies) == 28
     total_pos = sum(int(v["count"]) for v in ds.train_label_frequencies.values())
     assert total_pos == int(ds.train.y_multihot.sum())
     neut_stat = ds.train_label_frequencies["neutral"]
-    assert math.isclose(float(neut_stat["proportion"]), int(neut_stat["count"]) / 43410.0, abs_tol=1e-5)
+    assert math.isclose(
+        float(neut_stat["proportion"]), int(neut_stat["count"]) / 43410.0, abs_tol=1e-5
+    )
 
     # Guard against accidentally calling train frequency helper on dev/test
     with pytest.raises(GoEmotionsDataError, match="must come from 'train'"):

@@ -47,19 +47,182 @@ REP_DIR = ML_ROOT / "reports" / "issue08"
 
 def _synthetic_participant_df(subj_id: int, condition: str = "ByProb") -> pd.DataFrame:
     rows = [
-        (subj_id, 1, condition, 1, 1, 1, 0, 1, 99.0, -50.0, "R", 120.0, -50.0, 99.0, 1, 5.0, 1.0, 5.0, "-", 1, 10.0, 0.5, -2.0, "-", 1, 0, 0),
-        (subj_id, 1, condition, 1, 2, 1, 0, 0, -88.0, 40.0, "L", 130.0, -88.0, 40.0, 1, 5.0, 1.0, 5.0, "-", 1, 10.0, 0.5, -2.0, "-", 1, 0, 0),
-        (subj_id, 1, condition, 1, 3, 2, 1, 1, 12.0, -3.0, "R", 110.0, -3.0, 12.0, 1, 5.0, 1.0, 5.0, "-", 1, 10.0, 0.5, -2.0, "-", 1, 0, 0),
-        (subj_id, 2, condition, 2, 1, 1, 0, 0, 77.0, 11.0, "L", 105.0, 77.0, 11.0, 1, 83.0, 0.5, -33.0, "Symm", 7, 10.0, 0.5, -2.0, "-", 1, 1, 0),
-        (subj_id, 2, condition, 2, 2, 2, 1, 1, -4.0, 9.0, "R", 115.0, 9.0, -4.0, 1, 83.0, 0.5, -33.0, "Symm", 7, 10.0, 0.5, -2.0, "-", 1, 1, 0),
+        (
+            subj_id,
+            1,
+            condition,
+            1,
+            1,
+            1,
+            0,
+            1,
+            99.0,
+            -50.0,
+            "R",
+            120.0,
+            -50.0,
+            99.0,
+            1,
+            5.0,
+            1.0,
+            5.0,
+            "-",
+            1,
+            10.0,
+            0.5,
+            -2.0,
+            "-",
+            1,
+            0,
+            0,
+        ),
+        (
+            subj_id,
+            1,
+            condition,
+            1,
+            2,
+            1,
+            0,
+            0,
+            -88.0,
+            40.0,
+            "L",
+            130.0,
+            -88.0,
+            40.0,
+            1,
+            5.0,
+            1.0,
+            5.0,
+            "-",
+            1,
+            10.0,
+            0.5,
+            -2.0,
+            "-",
+            1,
+            0,
+            0,
+        ),
+        (
+            subj_id,
+            1,
+            condition,
+            1,
+            3,
+            2,
+            1,
+            1,
+            12.0,
+            -3.0,
+            "R",
+            110.0,
+            -3.0,
+            12.0,
+            1,
+            5.0,
+            1.0,
+            5.0,
+            "-",
+            1,
+            10.0,
+            0.5,
+            -2.0,
+            "-",
+            1,
+            0,
+            0,
+        ),
+        (
+            subj_id,
+            2,
+            condition,
+            2,
+            1,
+            1,
+            0,
+            0,
+            77.0,
+            11.0,
+            "L",
+            105.0,
+            77.0,
+            11.0,
+            1,
+            83.0,
+            0.5,
+            -33.0,
+            "Symm",
+            7,
+            10.0,
+            0.5,
+            -2.0,
+            "-",
+            1,
+            1,
+            0,
+        ),
+        (
+            subj_id,
+            2,
+            condition,
+            2,
+            2,
+            2,
+            1,
+            1,
+            -4.0,
+            9.0,
+            "R",
+            115.0,
+            9.0,
+            -4.0,
+            1,
+            83.0,
+            0.5,
+            -33.0,
+            "Symm",
+            7,
+            10.0,
+            0.5,
+            -2.0,
+            "-",
+            1,
+            1,
+            0,
+        ),
     ]
     return pd.DataFrame(
         rows,
         columns=[
-            "SubjID", "GameID", "Condition", "Order", "Trial", "block", "Feedback",
-            "B", "Payoff", "Forgone", "Button", "RT", "Apay", "Bpay", "Set",
-            "Ha", "pHa", "La", "LotShapeA", "LotNumA",
-            "Hb", "pHb", "Lb", "LotShapeB", "LotNumB", "Amb", "Corr",
+            "SubjID",
+            "GameID",
+            "Condition",
+            "Order",
+            "Trial",
+            "block",
+            "Feedback",
+            "B",
+            "Payoff",
+            "Forgone",
+            "Button",
+            "RT",
+            "Apay",
+            "Bpay",
+            "Set",
+            "Ha",
+            "pHa",
+            "La",
+            "LotShapeA",
+            "LotNumA",
+            "Hb",
+            "pHb",
+            "Lb",
+            "LotShapeB",
+            "LotNumB",
+            "Amb",
+            "Corr",
         ],
     )
 
@@ -74,7 +237,13 @@ def test_partition_manifest_zero_leakage() -> None:
 
 
 def test_chronology_perturbation_and_masking_guarantees() -> None:
-    df = pd.concat([_synthetic_participant_df(101, "ByProb"), _synthetic_participant_df(102, "ByFB")], ignore_index=True)
+    df = pd.concat(
+        [
+            _synthetic_participant_df(101, "ByProb"),
+            _synthetic_participant_df(102, "ByFB"),
+        ],
+        ignore_index=True,
+    )
     res_orig = build_cpc18_combined_features(df, mode="CONTEXT_PLUS_HISTORY")
 
     cols = set(res_orig.features.columns)
@@ -91,7 +260,10 @@ def test_chronology_perturbation_and_masking_guarantees() -> None:
     df_fut.loc[mask_last, "B"] = 1 - df_fut.loc[mask_last, "B"]
     df_fut.loc[mask_last, "Payoff"] = 99999.0
     res_fut = build_cpc18_combined_features(df_fut, mode="CONTEXT_PLUS_HISTORY")
-    idx_early = res_orig.audit_metadata.index[(res_orig.audit_metadata["SubjID"] == 101) & (res_orig.audit_metadata["GameID"] == 1)]
+    idx_early = res_orig.audit_metadata.index[
+        (res_orig.audit_metadata["SubjID"] == 101)
+        & (res_orig.audit_metadata["GameID"] == 1)
+    ]
     pd.testing.assert_frame_equal(
         res_orig.features.loc[idx_early].reset_index(drop=True),
         res_fut.features.loc[idx_early].reset_index(drop=True),
@@ -112,7 +284,9 @@ def test_metrics_computation_accuracy() -> None:
     assert m["balanced_accuracy"] == 1.0
     assert m["f1"] == 1.0
     assert m["roc_auc"] == 1.0
-    assert math.isclose(m["brier_score"], (0.01 + 0.16 + 0.16 + 0.01) / 4.0, abs_tol=1e-6)
+    assert math.isclose(
+        m["brier_score"], (0.01 + 0.16 + 0.16 + 0.01) / 4.0, abs_tol=1e-6
+    )
 
 
 @pytest.mark.sealed_evaluation
@@ -131,10 +305,24 @@ def test_saved_artifact_reload_isolation_and_sequential_consistency() -> None:
     s_a = initialize_participant_state("user_a")
     s_b = initialize_participant_state("user_b")
     ctx = {
-        "GameID": 1, "Condition": "ByProb", "Order": 1, "Trial": 1, "block": 1, "Feedback": 0,
-        "Ha": 5.0, "pHa": 1.0, "La": 5.0, "LotShapeA": "-", "LotNumA": 1,
-        "Hb": 10.0, "pHb": 0.5, "Lb": -2.0, "LotShapeB": "-", "LotNumB": 1,
-        "Amb": 0, "Corr": 0,
+        "GameID": 1,
+        "Condition": "ByProb",
+        "Order": 1,
+        "Trial": 1,
+        "block": 1,
+        "Feedback": 0,
+        "Ha": 5.0,
+        "pHa": 1.0,
+        "La": 5.0,
+        "LotShapeA": "-",
+        "LotNumA": 1,
+        "Hb": 10.0,
+        "pHb": 0.5,
+        "Lb": -2.0,
+        "LotShapeB": "-",
+        "LotNumB": 1,
+        "Amb": 0,
+        "Corr": 0,
     }
     p_a0 = pred.predict_next(s_a, ctx)
     p_b0 = pred.predict_next(s_b, ctx)
@@ -142,7 +330,14 @@ def test_saved_artifact_reload_isolation_and_sequential_consistency() -> None:
     assert math.isclose(p_a0["p_a"] + p_a0["p_b"], 1.0, abs_tol=1e-12)
 
     # Updating user_a with hidden feedback MUST mask outcome AND leave user_b untouched
-    pred.update_state(s_a, game_id=1, actual_choice_b=1, feedback_available=0, payoff=999.0, forgone=-999.0)
+    pred.update_state(
+        s_a,
+        game_id=1,
+        actual_choice_b=1,
+        feedback_available=0,
+        payoff=999.0,
+        forgone=-999.0,
+    )
     assert np.isnan(s_a.subj_disp_payoffs[-1])
     assert len(s_b.subj_choices) == 0
 

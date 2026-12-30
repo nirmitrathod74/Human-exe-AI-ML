@@ -123,7 +123,12 @@ def compute_sha256(path: Path) -> str:
 
 def verify_file_checksum(path: Path, expected_sha256: str | None) -> dict[str, Any]:
     if not path.exists():
-        return {"exists": False, "path": str(path), "checksum_ok": False, "actual_sha256": None}
+        return {
+            "exists": False,
+            "path": str(path),
+            "checksum_ok": False,
+            "actual_sha256": None,
+        }
     actual = compute_sha256(path)
     ok = (expected_sha256 is None) or (actual == expected_sha256)
     return {
@@ -153,19 +158,50 @@ def resolve_hardware_plan(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def build_base_parser(description: str, default_config: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--config", type=str, default=default_config, help="Path to YAML training configuration")
-    parser.add_argument("--check-readiness", action="store_true", help="Validate dataset, schema, checksums, and config (no training)")
-    parser.add_argument("--dry-run", action="store_true", help="Print full execution plan without fitting/optimizing")
-    parser.add_argument("--train", action="store_true", help="Explicitly request training (requires --confirm-training)")
-    parser.add_argument("--confirm-training", action="store_true", help="Confirm authorization to execute real training and write artifacts")
-    parser.add_argument("--evaluate", action="store_true", help="Evaluate existing saved candidate artifact without retraining")
-    parser.add_argument("--resume", action="store_true", help="Resume from checkpoint metadata (requires --train --confirm-training)")
+    parser.add_argument(
+        "--config",
+        type=str,
+        default=default_config,
+        help="Path to YAML training configuration",
+    )
+    parser.add_argument(
+        "--check-readiness",
+        action="store_true",
+        help="Validate dataset, schema, checksums, and config (no training)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print full execution plan without fitting/optimizing",
+    )
+    parser.add_argument(
+        "--train",
+        action="store_true",
+        help="Explicitly request training (requires --confirm-training)",
+    )
+    parser.add_argument(
+        "--confirm-training",
+        action="store_true",
+        help="Confirm authorization to execute real training and write artifacts",
+    )
+    parser.add_argument(
+        "--evaluate",
+        action="store_true",
+        help="Evaluate existing saved candidate artifact without retraining",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume from checkpoint metadata (requires --train --confirm-training)",
+    )
     return parser
 
 
 def validate_cli_flags(args: argparse.Namespace) -> None:
     """Fail closed on unsafe or contradictory training CLI flag combinations."""
-    modes = sum(bool(x) for x in (args.train, args.evaluate, args.dry_run, args.check_readiness))
+    modes = sum(
+        bool(x) for x in (args.train, args.evaluate, args.dry_run, args.check_readiness)
+    )
     if modes > 1:
         raise TrainingAuthorizationError(
             "Invalid flag combination: choose only one of --train, --evaluate, --dry-run, or --check-readiness."
@@ -175,9 +211,7 @@ def validate_cli_flags(args: argparse.Namespace) -> None:
             "Flag --resume cannot run training on its own; requires --train --confirm-training."
         )
     if args.confirm_training and not args.train:
-        raise TrainingAuthorizationError(
-            "Flag --confirm-training requires --train."
-        )
+        raise TrainingAuthorizationError("Flag --confirm-training requires --train.")
     if args.train and not args.confirm_training:
         raise TrainingAuthorizationError(
             "Training blocked: --train requires explicit --confirm-training authorization."

@@ -60,7 +60,9 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "DEVELOPMENT": frozenset({"CANDIDATE", "TRAINING_PAUSED", "RETIRED"}),
     "TRAINED": frozenset({"CANDIDATE", "VALIDATED", "QUARANTINED", "RETIRED"}),
     "CANDIDATE": frozenset({"VALIDATED", "QUARANTINED", "DEPRECATED", "RETIRED"}),
-    "VALIDATED": frozenset({"ACTIVE", "CANDIDATE", "DEPRECATED", "QUARANTINED", "RETIRED"}),
+    "VALIDATED": frozenset(
+        {"ACTIVE", "CANDIDATE", "DEPRECATED", "QUARANTINED", "RETIRED"}
+    ),
     "APPROVED": frozenset({"ACTIVE", "DEPRECATED", "QUARANTINED", "RETIRED"}),
     "ACTIVE": frozenset({"DEPRECATED", "QUARANTINED", "VALIDATED", "RETIRED"}),
     "DEPRECATED": frozenset({"VALIDATED", "RETIRED"}),
@@ -69,7 +71,11 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
 }
 
 ALLOWED_SERIALIZERS: frozenset[str] = frozenset({".joblib", ".cbm", ".ubj", ".json"})
-LICENCE_BLOCKED_TOKENS: tuple[str, ...] = ("BLOCKED", "PENDING_VERIFICATION", "NON_COMMERCIAL_ONLY")
+LICENCE_BLOCKED_TOKENS: tuple[str, ...] = (
+    "BLOCKED",
+    "PENDING_VERIFICATION",
+    "NON_COMMERCIAL_ONLY",
+)
 
 
 class RegistryError(RuntimeError):
@@ -119,7 +125,9 @@ def verify_artifact_file(
 
     # Reject symlinks explicitly before resolving to prevent escape swaps
     if artifact_path.is_symlink():
-        raise ArtifactIntegrityError(f"Refusing to load symlinked artifact: {artifact_path.name}")
+        raise ArtifactIntegrityError(
+            f"Refusing to load symlinked artifact: {artifact_path.name}"
+        )
 
     resolved = artifact_path.resolve(strict=False)
     if not _is_within_root(resolved, allowed_roots):
@@ -161,7 +169,10 @@ def validate_feature_schema_match(
     """Enforce exact feature count, names, order, and optional schema version match."""
     art = list(artifact_features)
     exp = list(expected_features)
-    if expected_schema_version is not None and artifact_schema_version != expected_schema_version:
+    if (
+        expected_schema_version is not None
+        and artifact_schema_version != expected_schema_version
+    ):
         raise SchemaCompatibilityError(
             f"Schema version mismatch: got {artifact_schema_version!r}, expected {expected_schema_version!r}"
         )
@@ -170,10 +181,14 @@ def validate_feature_schema_match(
             f"Feature count mismatch: artifact has {len(art)}, expected {len(exp)}"
         )
     if art != exp:
-        raise SchemaCompatibilityError("Feature names or ordering do not match expected schema.")
+        raise SchemaCompatibilityError(
+            "Feature names or ordering do not match expected schema."
+        )
 
 
-def validate_probability_output(probs: Any, *, allow_multilabel: bool = False) -> np.ndarray:
+def validate_probability_output(
+    probs: Any, *, allow_multilabel: bool = False
+) -> np.ndarray:
     """Validate prediction output finiteness, shape, and [0, 1] probability bounds."""
     arr = np.asarray(probs, dtype=np.float64)
     if arr.size == 0:
@@ -217,7 +232,8 @@ def evaluate_deployment_eligibility(entry: dict[str, Any]) -> dict[str, Any]:
         "model_id": entry.get("model_id"),
         "technical_available": technical_ok,
         "research_eligible": technical_ok and status != "QUARANTINED",
-        "development_eligible": technical_ok and status not in ("QUARANTINED", "RETIRED"),
+        "development_eligible": technical_ok
+        and status not in ("QUARANTINED", "RETIRED"),
         "commercial_eligible": (
             technical_ok
             and status in ("VALIDATED", "APPROVED", "ACTIVE")
@@ -227,7 +243,12 @@ def evaluate_deployment_eligibility(entry: dict[str, Any]) -> dict[str, Any]:
         "licensing_status": lic or "MISSING",
         "commercial_block_reason": (
             None
-            if (technical_ok and status in ("VALIDATED", "APPROVED", "ACTIVE") and not blocked_commercial and not non_comm)
+            if (
+                technical_ok
+                and status in ("VALIDATED", "APPROVED", "ACTIVE")
+                and not blocked_commercial
+                and not non_comm
+            )
             else f"status={status}, licence={lic or 'MISSING'}"
         ),
     }
@@ -284,18 +305,24 @@ def _read_cpc18_progress_snapshot() -> str:
     db_path = ML_ROOT / "experiments" / "issue08" / "optuna_cpc18.db"
     if not db_path.exists():
         return "snapshot_unavailable"
-    info = inspect_optuna_sqlite_readonly(db_path, target_completed={"lgb": 20, "xgb": 15, "cb": 10})
+    info = inspect_optuna_sqlite_readonly(
+        db_path, target_completed={"lgb": 20, "xgb": 15, "cb": 10}
+    )
     if not info.get("integrity_ok"):
         return "db_check_unavailable"
     parts = []
     for key, tgt in (("lgb", 20), ("xgb", 15), ("cb", 10)):
-        matched = next((sd for sn, sd in info.get("studies", {}).items() if key in sn), None)
+        matched = next(
+            (sd for sn, sd in info.get("studies", {}).items() if key in sn), None
+        )
         done = int(matched["completed_trials"]) if matched else 0
         parts.append(f"{key}={done}/{tgt}")
     return ", ".join(parts)
 
 
-def _static_capability_catalog(*, include_internal_progress: bool = False) -> list[dict[str, Any]]:
+def _static_capability_catalog(
+    *, include_internal_progress: bool = False
+) -> list[dict[str, Any]]:
     """Authoritative non-artifact capabilities co-listed read-only with trained artifacts."""
     cpc_entry: dict[str, Any] = {
         "model_id": "cpc18_individual_v1",
@@ -416,7 +443,8 @@ class LocalModelRegistry:
     ):
         self.registry_path = resolve_path(registry_path)
         self.allowed_roots: tuple[Path, ...] = tuple(
-            p.resolve(strict=False) for p in (allowed_artifact_roots or (ML_ROOT / "artifacts",))
+            p.resolve(strict=False)
+            for p in (allowed_artifact_roots or (ML_ROOT / "artifacts",))
         )
         # Separate immutable release hashes (cannot be bypassed by tampering adjacent JSON!)
         self._trusted_hashes: dict[str, str] = dict(trusted_hashes or {})
@@ -429,7 +457,9 @@ class LocalModelRegistry:
         self._load_counts: dict[str, int] = {}
 
     def _xproc_lock(self) -> ProcessLock:
-        return ProcessLock(self._xproc_lock_path, run_id=f"registry:{self.registry_path.name}")
+        return ProcessLock(
+            self._xproc_lock_path, run_id=f"registry:{self.registry_path.name}"
+        )
 
     def _load_registry_data(self) -> dict[str, Any]:
         if not self.registry_path.exists():
@@ -447,7 +477,9 @@ class LocalModelRegistry:
         data.setdefault("models", [])
         return data
 
-    def _save_registry_data(self, data: dict[str, Any], *, expected_generation: int | None = None) -> int:
+    def _save_registry_data(
+        self, data: dict[str, Any], *, expected_generation: int | None = None
+    ) -> int:
         self.registry_path.parent.mkdir(parents=True, exist_ok=True)
         with self._xproc_lock():
             current = self._load_registry_data()
@@ -473,7 +505,9 @@ class LocalModelRegistry:
         with self._lock:
             return int(self._load_registry_data().get("generation", 0))
 
-    def register(self, entry: dict[str, Any], *, allow_overwrite: bool = False) -> dict[str, Any]:
+    def register(
+        self, entry: dict[str, Any], *, allow_overwrite: bool = False
+    ) -> dict[str, Any]:
         """Register a model entry without silently rewriting trusted checksums or duplicates."""
         model_id = str(entry.get("model_id", "")).strip()
         if not model_id:
@@ -489,13 +523,19 @@ class LocalModelRegistry:
             data = self._load_registry_data()
             existing_ids = {m.get("model_id") for m in data["models"]}
             if model_id in existing_ids and not allow_overwrite:
-                raise LifecycleTransitionError(f"Duplicate model_id registration rejected: {model_id!r}")
+                raise LifecycleTransitionError(
+                    f"Duplicate model_id registration rejected: {model_id!r}"
+                )
             # Require explicit trusted checksum when registering an artifact path
-            if new_entry.get("artifact_path") and not new_entry.get("artifact_checksum"):
+            if new_entry.get("artifact_path") and not new_entry.get(
+                "artifact_checksum"
+            ):
                 raise ArtifactIntegrityError(
                     f"Trusted artifact_checksum is required when registering '{model_id}'."
                 )
-            data["models"] = [m for m in data["models"] if m.get("model_id") != model_id]
+            data["models"] = [
+                m for m in data["models"] if m.get("model_id") != model_id
+            ]
             data["models"].append(new_entry)
             self._save_registry_data(data)
             return new_entry
@@ -503,7 +543,9 @@ class LocalModelRegistry:
     def list_models(self) -> list[dict[str, Any]]:
         """Return safe public entries (strips internal filesystem paths)."""
         with self._lock:
-            return [_public_entry(m) for m in self._load_registry_data().get("models", [])]
+            return [
+                _public_entry(m) for m in self._load_registry_data().get("models", [])
+            ]
 
     def list_full_inventory(self) -> list[dict[str, Any]]:
         """Return unified authoritative inventory (trained artifacts + non-artifact capabilities)."""
@@ -520,7 +562,9 @@ class LocalModelRegistry:
                     trained_caps.add(cap)
                 items.append(pub)
             # Omit superseded static placeholders once a trained artifact exists for that capability
-            cap_aliases = {"individual_risky_choice": "individual_risky_choice_prediction"}
+            cap_aliases = {
+                "individual_risky_choice": "individual_risky_choice_prediction"
+            }
             for entry in _static_capability_catalog():
                 ecap = str(entry.get("capability", ""))
                 if ecap == "aggregate_risk_prediction":
@@ -558,13 +602,19 @@ class LocalModelRegistry:
         except ArtifactIntegrityError:
             return False
 
-    def transition_state(self, model_id: str, target_state: str, *, commercial_promotion: bool = False) -> dict[str, Any]:
+    def transition_state(
+        self, model_id: str, target_state: str, *, commercial_promotion: bool = False
+    ) -> dict[str, Any]:
         """Enforce strict lifecycle state machine and commercial licence gating."""
         if target_state not in VALID_LIFECYCLE_STATES:
-            raise LifecycleTransitionError(f"Unknown target lifecycle state: {target_state!r}")
+            raise LifecycleTransitionError(
+                f"Unknown target lifecycle state: {target_state!r}"
+            )
         with self._lock:
             data = self._load_registry_data()
-            target = next((m for m in data["models"] if m.get("model_id") == model_id), None)
+            target = next(
+                (m for m in data["models"] if m.get("model_id") == model_id), None
+            )
             if target is None:
                 raise RegistryError(f"Model not registered: {model_id!r}")
             cur = str(target.get("deployment_status", "CANDIDATE"))
@@ -573,7 +623,11 @@ class LocalModelRegistry:
                 raise LifecycleTransitionError(
                     f"Invalid lifecycle transition for '{model_id}': {cur!r} -> {target_state!r}"
                 )
-            if commercial_promotion and target_state == "ACTIVE" and _is_licence_blocked_for_commercial(target.get("licensing_status")):
+            if (
+                commercial_promotion
+                and target_state == "ACTIVE"
+                and _is_licence_blocked_for_commercial(target.get("licensing_status"))
+            ):
                 raise LifecycleTransitionError(
                     f"Commercial promotion blocked by licence status: {target.get('licensing_status')!r}"
                 )
@@ -600,10 +654,17 @@ class LocalModelRegistry:
                 raise RegistryError(f"Model not found in registry: {model_id!r}")
             art_rel = entry.get("artifact_path")
             if not art_rel:
-                raise ArtifactIntegrityError(f"Model '{model_id}' has no serialized artifact path.")
+                raise ArtifactIntegrityError(
+                    f"Model '{model_id}' has no serialized artifact path."
+                )
 
-            expected_sha = self._trusted_hashes.get(model_id) or entry.get("artifact_checksum")
-            if model_id in self._trusted_hashes and entry.get("artifact_checksum") != self._trusted_hashes[model_id]:
+            expected_sha = self._trusted_hashes.get(model_id) or entry.get(
+                "artifact_checksum"
+            )
+            if (
+                model_id in self._trusted_hashes
+                and entry.get("artifact_checksum") != self._trusted_hashes[model_id]
+            ):
                 METRICS.record_ml_error("integrity")
                 log_audit_event(
                     "model_integrity_failure",
@@ -637,7 +698,11 @@ class LocalModelRegistry:
                 )
                 raise
 
-            if expected_features is not None and isinstance(obj, dict) and "feature_columns" in obj:
+            if (
+                expected_features is not None
+                and isinstance(obj, dict)
+                and "feature_columns" in obj
+            ):
                 try:
                     validate_feature_schema_match(
                         obj["feature_columns"],
@@ -683,9 +748,19 @@ class LocalModelRegistry:
         if entry is None:
             raise RegistryError(f"Candidate not registered: {model_id!r}")
         status = str(entry.get("deployment_status", ""))
-        if status in ("PLANNED", "AWAITING_DATA", "TRAINING_PAUSED", "QUARANTINED", "RETIRED"):
-            raise LifecycleTransitionError(f"Cannot activate model '{model_id}' in state {status!r}.")
-        if commercial_promotion and _is_licence_blocked_for_commercial(entry.get("licensing_status")):
+        if status in (
+            "PLANNED",
+            "AWAITING_DATA",
+            "TRAINING_PAUSED",
+            "QUARANTINED",
+            "RETIRED",
+        ):
+            raise LifecycleTransitionError(
+                f"Cannot activate model '{model_id}' in state {status!r}."
+            )
+        if commercial_promotion and _is_licence_blocked_for_commercial(
+            entry.get("licensing_status")
+        ):
             raise LifecycleTransitionError(
                 f"Cannot commercially promote '{model_id}': licence status={entry.get('licensing_status')!r}"
             )
@@ -755,7 +830,9 @@ class LocalModelRegistry:
             data = self._load_registry_data()
             target = target_model_id or data.get("previous_validated_model_id")
             if not target:
-                raise RegistryError("No previous validated model available for rollback.")
+                raise RegistryError(
+                    "No previous validated model available for rollback."
+                )
         res = self.activate_candidate(
             target,
             smoke_fn=smoke_fn,
@@ -773,7 +850,9 @@ class LocalModelRegistry:
         )
         return res
 
-    def get_active_loaded(self, capability: str = "aggregate_risk_prediction") -> tuple[str, Any] | None:
+    def get_active_loaded(
+        self, capability: str = "aggregate_risk_prediction"
+    ) -> tuple[str, Any] | None:
         with self._lock:
             return self._active_refs.get(capability)
 
@@ -788,10 +867,20 @@ class LocalModelRegistry:
         entry = self.get_model(model_id)
         if entry is None:
             return False
-        if entry.get("deployment_status") in ("PLANNED", "AWAITING_DATA", "TRAINING_PAUSED", "QUARANTINED", "RETIRED"):
-            raise LifecycleTransitionError(f"Cannot set active model in state {entry.get('deployment_status')!r}")
+        if entry.get("deployment_status") in (
+            "PLANNED",
+            "AWAITING_DATA",
+            "TRAINING_PAUSED",
+            "QUARANTINED",
+            "RETIRED",
+        ):
+            raise LifecycleTransitionError(
+                f"Cannot set active model in state {entry.get('deployment_status')!r}"
+            )
         if entry.get("artifact_path") and not self.verify_artifact_checksum(model_id):
-            raise ArtifactIntegrityError(f"Cannot set active model '{model_id}': checksum verification failed.")
+            raise ArtifactIntegrityError(
+                f"Cannot set active model '{model_id}': checksum verification failed."
+            )
         with self._lock:
             data = self._load_registry_data()
             data["previous_validated_model_id"] = data.get("active_model_id")
@@ -859,7 +948,9 @@ class LocalModelRegistry:
                     target_path,
                     allowed_roots=self.allowed_roots,
                     expected_sha256=str(expected_sha),
-                    expected_size_bytes=int(expected_size) if expected_size is not None else None,
+                    expected_size_bytes=int(expected_size)
+                    if expected_size is not None
+                    else None,
                     allowed_serializers=ALLOWED_SERIALIZERS | {".safetensors"},
                 )
                 entry["artifact_available"] = True

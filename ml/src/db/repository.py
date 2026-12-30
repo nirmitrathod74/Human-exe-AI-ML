@@ -52,10 +52,15 @@ def _is_retryable_consent_conflict(exc: Exception) -> bool:
     if isinstance(exc, IntegrityError):
         return (
             "uq_user_consent_revision" in msg
-            or "ml_consent_records.pseudonymous_user_id, ml_consent_records.consent_revision" in msg
+            or "ml_consent_records.pseudonymous_user_id, ml_consent_records.consent_revision"
+            in msg
         )
     if isinstance(exc, OperationalError):
-        return "database is locked" in msg or "database table is locked" in msg or "sqlite_busy" in msg
+        return (
+            "database is locked" in msg
+            or "database table is locked" in msg
+            or "sqlite_busy" in msg
+        )
     return False
 
 
@@ -64,7 +69,11 @@ class MLRepository:
         self.session = session
 
     def get_profile(self, uid: str) -> MLUserProfile | None:
-        return self.session.query(MLUserProfile).filter_by(pseudonymous_user_id=uid).first()
+        return (
+            self.session.query(MLUserProfile)
+            .filter_by(pseudonymous_user_id=uid)
+            .first()
+        )
 
     def get_or_create_profile(self, uid: str) -> MLUserProfile:
         prof = self.get_profile(uid)
@@ -90,12 +99,18 @@ class MLRepository:
 
     def _lock_user_profile(self, uid: str) -> MLUserProfile | None:
         """Lock the parent user row inside the current transaction (FOR UPDATE on PostgreSQL)."""
-        q = self.session.query(MLUserProfile).filter_by(pseudonymous_user_id=uid).populate_existing()
+        q = (
+            self.session.query(MLUserProfile)
+            .filter_by(pseudonymous_user_id=uid)
+            .populate_existing()
+        )
         if self.session.bind is not None and self.session.bind.dialect.name != "sqlite":
             q = q.with_for_update()
         return q.first()
 
-    def get_latest_consent(self, uid: str, *, populate_existing: bool = False) -> MLConsentRecord | None:
+    def get_latest_consent(
+        self, uid: str, *, populate_existing: bool = False
+    ) -> MLConsentRecord | None:
         q = self.session.query(MLConsentRecord).filter_by(pseudonymous_user_id=uid)
         if populate_existing:
             q = q.populate_existing()
@@ -114,8 +129,14 @@ class MLRepository:
     ) -> MLConsentRecord:
         if not isinstance(uid, str) or not uid.strip():
             raise ValueError("pseudonymous_user_id must be a non-empty string.")
-        if not isinstance(consent_version, str) or not consent_version.strip() or len(consent_version) > 32:
-            raise ValueError("consent_version must be a non-empty string up to 32 characters.")
+        if (
+            not isinstance(consent_version, str)
+            or not consent_version.strip()
+            or len(consent_version) > 32
+        ):
+            raise ValueError(
+                "consent_version must be a non-empty string up to 32 characters."
+            )
         ps = _validate_bool_flag("profile_storage", profile_storage)
         pt = _validate_bool_flag("personal_training", personal_training)
         st = _validate_bool_flag("shared_training", shared_training)
@@ -129,7 +150,9 @@ class MLRepository:
                     self.session.rollback()
                     if attempt + 1 < max_retries:
                         continue
-                    raise ConcurrencyConflictError(f"User profile disappeared during consent allocation for {uid}")
+                    raise ConcurrencyConflictError(
+                        f"User profile disappeared during consent allocation for {uid}"
+                    )
 
                 max_rev = (
                     self.session.query(func.max(MLConsentRecord.consent_revision))
@@ -166,11 +189,16 @@ class MLRepository:
                 return rec
             except (IntegrityError, OperationalError) as exc:
                 self.session.rollback()
-                if not _is_retryable_consent_conflict(exc) or attempt + 1 >= max_retries:
+                if (
+                    not _is_retryable_consent_conflict(exc)
+                    or attempt + 1 >= max_retries
+                ):
                     raise
                 time.sleep(min(0.05, 0.002 * (attempt + 1)))
 
-        raise ConcurrencyConflictError(f"Exceeded retry budget allocating consent revision for {uid}")
+        raise ConcurrencyConflictError(
+            f"Exceeded retry budget allocating consent revision for {uid}"
+        )
 
     def save_decision_idempotent(
         self,
@@ -252,7 +280,10 @@ class MLRepository:
             MLAuditEvent(
                 pseudonymous_user_id=uid,
                 event_type="decision_corrected",
-                detail_json={"decision_id": decision_id, "revision_number": row.revision_number},
+                detail_json={
+                    "decision_id": decision_id,
+                    "revision_number": row.revision_number,
+                },
             )
         )
         self.session.commit()
@@ -321,7 +352,9 @@ class MLRepository:
         prof = self._lock_user_profile(uid)
         if prof is None:
             self.session.rollback()
-            raise ConcurrencyConflictError(f"User profile not found while saving model version for {uid}")
+            raise ConcurrencyConflictError(
+                f"User profile not found while saving model version for {uid}"
+            )
         if require_personal_training_consent or expected_consent_revision is not None:
             latest_consent = self.get_latest_consent(uid, populate_existing=True)
             if not consent_record_allows(latest_consent, "personal_training"):
@@ -330,11 +363,15 @@ class MLRepository:
             if (
                 expected_consent_revision is not None
                 and latest_consent is not None
-                and int(latest_consent.consent_revision) != int(expected_consent_revision)
+                and int(latest_consent.consent_revision)
+                != int(expected_consent_revision)
             ):
                 self.session.rollback()
                 raise ConsentChangedError("consent_revision_changed_during_operation")
-        if expected_row_version is not None and prof.row_version != expected_row_version:
+        if (
+            expected_row_version is not None
+            and prof.row_version != expected_row_version
+        ):
             self.session.rollback()
             raise ConcurrencyConflictError(
                 f"Concurrent update detected for user {uid}: expected row_version={expected_row_version}, got {prof.row_version}"
@@ -358,7 +395,9 @@ class MLRepository:
                 version=version,
                 global_model_version=global_model_version,
                 feature_schema_version=feature_schema_version,
-                feature_names=list(feature_names) if feature_names is not None else None,
+                feature_names=list(feature_names)
+                if feature_names is not None
+                else None,
                 evidence_count=len(active_decision_ids),
                 delta_weights=list(delta_weights),
             )
@@ -371,16 +410,26 @@ class MLRepository:
             MLAuditEvent(
                 pseudonymous_user_id=uid,
                 event_type="model_version_activated",
-                detail_json={"version": version, "evidence_count": len(active_decision_ids)},
+                detail_json={
+                    "version": version,
+                    "evidence_count": len(active_decision_ids),
+                },
             )
         )
         try:
             self.session.commit()
         except IntegrityError as exc:
             self.session.rollback()
-            raise ConcurrencyConflictError(f"Version conflict while saving model version {version} for user {uid}") from exc
+            raise ConcurrencyConflictError(
+                f"Version conflict while saving model version {version} for user {uid}"
+            ) from exc
 
-    def save_preferences(self, uid: str, weights: Mapping[str, float], feature_schema_version: str = "hbd1_v1") -> MLPreferenceVersion:
+    def save_preferences(
+        self,
+        uid: str,
+        weights: Mapping[str, float],
+        feature_schema_version: str = "hbd1_v1",
+    ) -> MLPreferenceVersion:
         self.get_or_create_profile(uid)
         latest = (
             self.session.query(MLPreferenceVersion)
@@ -418,7 +467,13 @@ class MLRepository:
             MLDecisionRevision,
             MLAuditEvent,
         ):
-            self.session.query(model).filter_by(pseudonymous_user_id=uid).delete(synchronize_session=False)
-        deleted_prof = self.session.query(MLUserProfile).filter_by(pseudonymous_user_id=uid).delete(synchronize_session=False)
+            self.session.query(model).filter_by(pseudonymous_user_id=uid).delete(
+                synchronize_session=False
+            )
+        deleted_prof = (
+            self.session.query(MLUserProfile)
+            .filter_by(pseudonymous_user_id=uid)
+            .delete(synchronize_session=False)
+        )
         self.session.commit()
         return {"deleted": deleted_prof > 0, "pseudonymous_user_id": uid}

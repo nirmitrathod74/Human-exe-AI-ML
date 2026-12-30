@@ -40,7 +40,9 @@ def forbid_real_optimization(monkeypatch):
     """Fail immediately if ANY test triggers actual optimization/fitting."""
 
     def _forbidden(*args, **kwargs):
-        raise AssertionError("REAL OPTIMIZATION/FITTING IS FORBIDDEN IN FIX 04 AUDIT TESTS!")
+        raise AssertionError(
+            "REAL OPTIMIZATION/FITTING IS FORBIDDEN IN FIX 04 AUDIT TESTS!"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _forbidden)
     monkeypatch.setattr(pc2_mod, "minimize", _forbidden)
@@ -58,7 +60,9 @@ def test_1_to_3_sigmoid_bounds_and_complementary_probs():
     assert math.isclose(pred["score_choose_b"], expected, abs_tol=1e-6)
     assert 0.0 <= pred["score_choose_b"] <= 1.0
     assert 0.0 <= pred["score_choose_a"] <= 1.0
-    assert math.isclose(pred["score_choose_b"] + pred["score_choose_a"], 1.0, abs_tol=1e-6)
+    assert math.isclose(
+        pred["score_choose_b"] + pred["score_choose_a"], 1.0, abs_tol=1e-6
+    )
 
 
 def test_4_and_5_ab_swap_symmetry_and_identical_options():
@@ -69,7 +73,9 @@ def test_4_and_5_ab_swap_symmetry_and_identical_options():
 
     p_ab = eng.predict("u_sym", opt_a, opt_b)
     p_ba = eng.predict("u_sym", opt_b, opt_a)
-    assert math.isclose(p_ab["score_choose_b"], 1.0 - p_ba["score_choose_b"], abs_tol=1e-6)
+    assert math.isclose(
+        p_ab["score_choose_b"], 1.0 - p_ba["score_choose_b"], abs_tol=1e-6
+    )
 
     p_same = eng.predict("u_sym", opt_a, opt_a)
     assert math.isclose(p_same["score_choose_b"], 0.5, abs_tol=1e-6)
@@ -83,12 +89,14 @@ def test_6_and_7_positive_and_negative_preference_directions():
     assert FEATURE_SCHEMA_VERSION == "hbd1_v1"
 
     w = np.zeros(len(BEHAVIOURAL_DIMENSIONS))
-    w[BEHAVIOURAL_DIMENSIONS.index("financial_security")] = 2.0   # likes security
-    w[BEHAVIOURAL_DIMENSIONS.index("time_commitment")] = -2.0     # dislikes time cost
+    w[BEHAVIOURAL_DIMENSIONS.index("financial_security")] = 2.0  # likes security
+    w[BEHAVIOURAL_DIMENSIONS.index("time_commitment")] = -2.0  # dislikes time cost
     eng = PersonalizedChoiceEngineV2(global_weights=w)
 
     # Higher security -> higher P(B)
-    p_sec = eng.predict("u_dir", {"financial_security": 0.2}, {"financial_security": 0.8})
+    p_sec = eng.predict(
+        "u_dir", {"financial_security": 0.2}, {"financial_security": 0.8}
+    )
     assert p_sec["score_choose_b"] > 0.5
     # Higher time cost with negative weight -> lower P(B)
     p_time = eng.predict("u_dir", {"time_commitment": 0.2}, {"time_commitment": 0.8})
@@ -96,7 +104,9 @@ def test_6_and_7_positive_and_negative_preference_directions():
 
 
 def test_8_and_9_missing_dimensions_and_invalid_feature_values():
-    pair = compute_option_diff({"risk": 0.2, "independence": None}, {"risk": 0.8, "independence": 0.9})
+    pair = compute_option_diff(
+        {"risk": 0.2, "independence": None}, {"risk": 0.8, "independence": 0.9}
+    )
     assert "independence" in pair.missing_dimensions
     idx_ind = BEHAVIOURAL_DIMENSIONS.index("independence")
     assert pair.observed_mask[idx_ind] == 0.0
@@ -125,21 +135,41 @@ def test_10_questionnaire_prior_continuity_no_double_counting(monkeypatch):
     g_w = np.zeros(len(BEHAVIOURAL_DIMENSIONS))
     g_w[0] = 0.5
     eng = PersonalizedChoiceEngineV2(global_weights=g_w)
-    eng.set_consent("u_prior", ConsentState(profile_storage=True, personal_training=True))
+    eng.set_consent(
+        "u_prior", ConsentState(profile_storage=True, personal_training=True)
+    )
     eng.update_questionnaire_prior("u_prior", {"financial_security": 1.5})
 
     # Before any choice: QUESTIONNAIRE_ONLY uses exact prior (heuristic score)
-    p0 = eng.predict("u_prior", {"financial_security": 0.2}, {"financial_security": 0.8})
+    p0 = eng.predict(
+        "u_prior", {"financial_security": 0.2}, {"financial_security": 0.8}
+    )
     assert p0["cold_start_state"] == COLD_START_QUESTIONNAIRE
     assert p0["output_type"] == "heuristic_preference_score_not_calibrated_probability"
-    assert math.isclose(p0["score_choose_b"], 1.0 / (1.0 + math.exp(-1.5 * 0.6)), abs_tol=1e-6)
+    assert math.isclose(
+        p0["score_choose_b"], 1.0 / (1.0 + math.exp(-1.5 * 0.6)), abs_tol=1e-6
+    )
 
     # Submit 1 choice with mocked optimizer; inspect penalty minimum at zero data gradient!
-    eng.submit_decision(DecisionRecordV2("d1", "u_prior", "s1", {"financial_security": 0.2}, {"financial_security": 0.8}, "B", True))
+    eng.submit_decision(
+        DecisionRecordV2(
+            "d1",
+            "u_prior",
+            "s1",
+            {"financial_security": 0.2},
+            {"financial_security": 0.8},
+            "B",
+            True,
+        )
+    )
     # Verify predict uses global_weights + delta cleanly (NO extra blend*prior double-counting!)
     expected_w0 = 0.5 + 0.1
-    p1 = eng.predict("u_prior", {"financial_security": 0.2}, {"financial_security": 0.8})
-    assert math.isclose(p1["score_choose_b"], 1.0 / (1.0 + math.exp(-expected_w0 * 0.6)), abs_tol=1e-6)
+    p1 = eng.predict(
+        "u_prior", {"financial_security": 0.2}, {"financial_security": 0.8}
+    )
+    assert math.isclose(
+        p1["score_choose_b"], 1.0 / (1.0 + math.exp(-expected_w0 * 0.6)), abs_tol=1e-6
+    )
     assert "fn" in captured_obj
 
 
@@ -151,14 +181,18 @@ def test_11_cold_start_classifications():
 
     # Inject 2 synthetic active decisions directly (no fitting called)
     eng._decisions["u_cs"] = {
-        f"d{i}": DecisionRecordV2(f"d{i}", "u_cs", f"s{i}", {"risk": 0.1}, {"risk": 0.9}, "B", True)
+        f"d{i}": DecisionRecordV2(
+            f"d{i}", "u_cs", f"s{i}", {"risk": 0.1}, {"risk": 0.9}, "B", True
+        )
         for i in range(2)
     }
     assert eng.get_status("u_cs")["cold_start_state"] == COLD_START_LIMITED
 
     # Inject 6 active decisions WITHOUT held-out validation -> MUST remain UNCALIBRATED
     eng._decisions["u_cs"] = {
-        f"d{i}": DecisionRecordV2(f"d{i}", "u_cs", f"s{i}", {"risk": 0.1}, {"risk": 0.9}, "B", True)
+        f"d{i}": DecisionRecordV2(
+            f"d{i}", "u_cs", f"s{i}", {"risk": 0.1}, {"risk": 0.9}, "B", True
+        )
         for i in range(6)
     }
     assert eng.get_status("u_cs")["cold_start_state"] == COLD_START_UNCALIBRATED
@@ -175,21 +209,29 @@ def test_12_and_13_recency_weighting_and_timezone_handling():
     ts_2hl = (ref - timedelta(days=60)).isoformat()
     ts_future = (ref + timedelta(days=1)).isoformat()
 
-    assert math.isclose(compute_recency_weight(ts_0, 30.0, ref_dt=ref), 1.0, abs_tol=1e-9)
-    assert math.isclose(compute_recency_weight(ts_1hl, 30.0, ref_dt=ref), 0.5, abs_tol=1e-9)
-    assert math.isclose(compute_recency_weight(ts_2hl, 30.0, ref_dt=ref), 0.25, abs_tol=1e-9)
+    assert math.isclose(
+        compute_recency_weight(ts_0, 30.0, ref_dt=ref), 1.0, abs_tol=1e-9
+    )
+    assert math.isclose(
+        compute_recency_weight(ts_1hl, 30.0, ref_dt=ref), 0.5, abs_tol=1e-9
+    )
+    assert math.isclose(
+        compute_recency_weight(ts_2hl, 30.0, ref_dt=ref), 0.25, abs_tol=1e-9
+    )
 
     with pytest.raises(ValueError):
         compute_recency_weight(ts_future, 30.0, ref_dt=ref)  # negative age rejected
     with pytest.raises(ValueError):
-        compute_recency_weight(ts_0, 0.0, ref_dt=ref)        # zero half-life rejected
+        compute_recency_weight(ts_0, 0.0, ref_dt=ref)  # zero half-life rejected
     with pytest.raises(ValueError):
-        compute_recency_weight(ts_0, -10.0, ref_dt=ref)      # negative half-life rejected
+        compute_recency_weight(ts_0, -10.0, ref_dt=ref)  # negative half-life rejected
     with pytest.raises(ValueError):
-        parse_timezone_aware_iso("2026-12-28T12:00:00")      # naive timestamp rejected
+        parse_timezone_aware_iso("2026-12-28T12:00:00")  # naive timestamp rejected
 
 
-def test_14_to_20_mocked_integrity_isolation_rollback_and_prediction_before_update(monkeypatch):
+def test_14_to_20_mocked_integrity_isolation_rollback_and_prediction_before_update(
+    monkeypatch,
+):
     call_log: list[str] = []
 
     class _FakeRes:
@@ -210,22 +252,63 @@ def test_14_to_20_mocked_integrity_isolation_rollback_and_prediction_before_upda
     eng.set_consent("uA", ConsentState(profile_storage=True, personal_training=True))
 
     # 20. Prediction-before-update ordering: first prediction MUST use neutral 0.5 (pre-update!)
-    r1 = eng.submit_decision(DecisionRecordV2("d1", "uA", "s1", {"risk": 0.1}, {"risk": 0.9}, "B", True))
-    assert math.isclose(r1["prediction_before_choice"]["score_choose_b"], 0.5, abs_tol=1e-6)
+    r1 = eng.submit_decision(
+        DecisionRecordV2("d1", "uA", "s1", {"risk": 0.1}, {"risk": 0.9}, "B", True)
+    )
+    assert math.isclose(
+        r1["prediction_before_choice"]["score_choose_b"], 0.5, abs_tol=1e-6
+    )
     assert r1["active_version"] == 1
     assert r1["evidence_count"] == 1
     assert np.allclose(eng.global_weights, g_orig)  # Global weights untouched!
 
     # 14. Duplicate decision rejected (no fit call, evidence stays 1)
-    r_dup = eng.submit_decision(DecisionRecordV2("d1", "uA", "s1", {"risk": 0.1}, {"risk": 0.9}, "B", True))
+    r_dup = eng.submit_decision(
+        DecisionRecordV2("d1", "uA", "s1", {"risk": 0.1}, {"risk": 0.9}, "B", True)
+    )
     assert r_dup["duplicate"] is True
     assert len(call_log) == 1
 
     # 16. Consent rejection / skipped / assisted / invalid choice
-    assert eng.submit_decision(DecisionRecordV2("d_no_c", "uA", "s2", {"risk": 0.1}, {"risk": 0.9}, "B", False))["updated"] is False
-    assert eng.submit_decision(DecisionRecordV2("d_skip", "uA", "s3", {"risk": 0.1}, {"risk": 0.9}, "SKIPPED", True))["updated"] is False
-    assert eng.submit_decision(DecisionRecordV2("d_asst", "uA", "s4", {"risk": 0.1}, {"risk": 0.9}, "B", True, assistance_shown=True))["updated"] is False
-    assert eng.submit_decision(DecisionRecordV2("d_bad", "uA", "s5", {"risk": 0.1}, {"risk": 0.9}, "Z", True))["accepted"] is False
+    assert (
+        eng.submit_decision(
+            DecisionRecordV2(
+                "d_no_c", "uA", "s2", {"risk": 0.1}, {"risk": 0.9}, "B", False
+            )
+        )["updated"]
+        is False
+    )
+    assert (
+        eng.submit_decision(
+            DecisionRecordV2(
+                "d_skip", "uA", "s3", {"risk": 0.1}, {"risk": 0.9}, "SKIPPED", True
+            )
+        )["updated"]
+        is False
+    )
+    assert (
+        eng.submit_decision(
+            DecisionRecordV2(
+                "d_asst",
+                "uA",
+                "s4",
+                {"risk": 0.1},
+                {"risk": 0.9},
+                "B",
+                True,
+                assistance_shown=True,
+            )
+        )["updated"]
+        is False
+    )
+    assert (
+        eng.submit_decision(
+            DecisionRecordV2(
+                "d_bad", "uA", "s5", {"risk": 0.1}, {"risk": 0.9}, "Z", True
+            )
+        )["accepted"]
+        is False
+    )
     assert len(call_log) == 1
 
     # 17. User B completely isolated
@@ -235,7 +318,9 @@ def test_14_to_20_mocked_integrity_isolation_rollback_and_prediction_before_upda
     assert pb["evidence_count"] == 0
 
     # 15. Second decision + correction supersedes d1 (evidence stays 2!)
-    eng.submit_decision(DecisionRecordV2("d2", "uA", "s6", {"risk": 0.1}, {"risk": 0.9}, "B", True))
+    eng.submit_decision(
+        DecisionRecordV2("d2", "uA", "s6", {"risk": 0.1}, {"risk": 0.9}, "B", True)
+    )
     rc = eng.correct_decision("uA", "d1", "A", personal_training_consent=True)
     assert rc["evidence_count"] == 2  # NOT 3!
 

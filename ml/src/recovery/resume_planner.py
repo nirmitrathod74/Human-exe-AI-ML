@@ -123,7 +123,7 @@ def validate_cache_readonly(
             ok = (actual_rows == exp_rows) and (len(missing_cols) == 0)
             res["splits"][split_name] = {
                 "exists": True,
-                "size_mb": round(pq_path.stat().st_size / (1024 ** 2), 2),
+                "size_mb": round(pq_path.stat().st_size / (1024**2), 2),
                 "rows": actual_rows,
                 "expected_rows": exp_rows,
                 "missing_feature_cols": len(missing_cols),
@@ -133,7 +133,11 @@ def validate_cache_readonly(
             if not ok:
                 res["errors"].append(f"invalid_{split_name}_parquet")
         except (OSError, ValueError, RuntimeError) as exc:
-            res["splits"][split_name] = {"exists": True, "valid": False, "error": str(exc)}
+            res["splits"][split_name] = {
+                "exists": True,
+                "valid": False,
+                "error": str(exc),
+            }
             res["errors"].append(f"corrupt_{split_name}_parquet:{exc}")
 
     res["valid"] = len(res["errors"]) == 0
@@ -164,11 +168,17 @@ def build_resume_plan(
     unverified_legacy_arrays: list[str] = []
     invalid_arrays: list[dict[str, Any]] = []
 
-    all_expected = list(EXPECTED_BASELINE_PREDS) + list(EXPECTED_SCREEN_PREDS) + list(EXPECTED_ABLATION_PREDS)
+    all_expected = (
+        list(EXPECTED_BASELINE_PREDS)
+        + list(EXPECTED_SCREEN_PREDS)
+        + list(EXPECTED_ABLATION_PREDS)
+    )
     for name in all_expected:
         npy = ckpt_dir / f"val_pred_{name}.npy"
         sidecar = ckpt_dir / f"val_pred_{name}.meta.json"
-        chk = validate_prediction_npy(npy, expected_len=expected_val_rows, prob_bounds=(0.0, 1.0))
+        chk = validate_prediction_npy(
+            npy, expected_len=expected_val_rows, prob_bounds=(0.0, 1.0)
+        )
         if chk["valid"]:
             if sidecar.exists():
                 reusable_arrays.append(name)
@@ -199,7 +209,10 @@ def build_resume_plan(
             tokens = sname.lower().split("_")
             if fam_key not in tokens and fam_key not in sname.lower():
                 continue
-            if expected_feature_tag and expected_feature_tag.lower() not in sname.lower():
+            if (
+                expected_feature_tag
+                and expected_feature_tag.lower() not in sname.lower()
+            ):
                 unexpected.append(sname)
                 continue
             direction = sdata.get("direction")
@@ -265,7 +278,9 @@ def build_resume_plan(
         rem = max(0, int(tgt) - completed_total)
         state = "COMPLETED" if rem == 0 else "INTERRUPTED"
         return {
-            "study_name": study_names[0] if len(study_names) == 1 else "+".join(study_names),
+            "study_name": study_names[0]
+            if len(study_names) == 1
+            else "+".join(study_names),
             "studies": study_names,
             "completed_trials": completed_total,
             "cpu_completed_trials": cpu_done,
@@ -277,7 +292,9 @@ def build_resume_plan(
             "running_trials": running_total,
             "target_completed_trials": int(tgt),
             "remaining_successful_trials": rem,
-            "best_validation_metric": round(best_val, 6) if best_val is not None else None,
+            "best_validation_metric": round(best_val, 6)
+            if best_val is not None
+            else None,
             "best_study_name": best_study,
             "unexpected_studies": unexpected,
             "stage_state": state,
@@ -314,9 +331,15 @@ def build_resume_plan(
     abl_ok = _csv_exists("FEATURE_ABLATION.csv") and all(
         (ckpt_dir / f"val_pred_{n}.npy").exists() for n in EXPECTED_ABLATION_PREDS
     )
-    stage_status["BASELINES"] = "COMPLETED" if (cache_check["valid"] and base_ok) else "PENDING"
-    stage_status["MODEL_SCREENING"] = "COMPLETED" if (cache_check["valid"] and screen_ok) else "PENDING"
-    stage_status["FEATURE_ABLATION"] = "COMPLETED" if (cache_check["valid"] and abl_ok) else "PENDING"
+    stage_status["BASELINES"] = (
+        "COMPLETED" if (cache_check["valid"] and base_ok) else "PENDING"
+    )
+    stage_status["MODEL_SCREENING"] = (
+        "COMPLETED" if (cache_check["valid"] and screen_ok) else "PENDING"
+    )
+    stage_status["FEATURE_ABLATION"] = (
+        "COMPLETED" if (cache_check["valid"] and abl_ok) else "PENDING"
+    )
 
     stage_status["LIGHTGBM_TUNING"] = family_plan["lgb"]["stage_state"]
     stage_status["XGBOOST_TUNING"] = family_plan["xgb"]["stage_state"]
@@ -346,7 +369,9 @@ def build_resume_plan(
     if _csv_exists("CALIBRATION_REPORT.json"):
         stage_status["CALIBRATION"] = "COMPLETED"
 
-    final_test_done = (rd / "TEST_METRICS.json").exists() and (ad / "metadata.json").exists()
+    final_test_done = (rd / "TEST_METRICS.json").exists() and (
+        ad / "metadata.json"
+    ).exists()
     if final_test_done:
         stage_status["FINAL_TEST"] = "COMPLETED"
 
@@ -376,7 +401,8 @@ def build_resume_plan(
     completed_stages = [s for s in PIPELINE_STAGES if stage_status[s] == "COMPLETED"]
     pending_stages = [s for s in PIPELINE_STAGES if stage_status[s] != "COMPLETED"]
     recompute_stages = [
-        s for s in ("DATA_VALIDATION", "FEATURE_GENERATION", "CACHE_CREATION")
+        s
+        for s in ("DATA_VALIDATION", "FEATURE_GENERATION", "CACHE_CREATION")
         if stage_status[s] != "COMPLETED"
     ]
     if any(x["errors"] != ["file_missing"] for x in invalid_arrays) and invalid_arrays:

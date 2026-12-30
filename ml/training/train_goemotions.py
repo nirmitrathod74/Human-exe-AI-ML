@@ -98,7 +98,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     validate_cli_flags(args)
 
     if args.train:
-        auth = authorize_training(TASK_NAME, confirm=True, source="cli:train_goemotions")
+        auth = authorize_training(
+            TASK_NAME, confirm=True, source="cli:train_goemotions"
+        )
         run_training(args.config, resume=args.resume, authorization=auth)
         return 0
     if args.evaluate:

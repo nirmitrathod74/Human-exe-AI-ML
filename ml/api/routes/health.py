@@ -22,7 +22,12 @@ _PROBE_CACHE_TTL_S = 2.0
 def build_health_router(state: dict[str, Any]) -> APIRouter:
     router = APIRouter(tags=["health"])
     probe_lock = threading.Lock()
-    probe_cache: dict[str, Any] = {"ts": 0.0, "db_ok": False, "db_status": "unconfigured", "schema_ok": False}
+    probe_cache: dict[str, Any] = {
+        "ts": 0.0,
+        "db_ok": False,
+        "db_status": "unconfigured",
+        "schema_ok": False,
+    }
 
     def _cached_db_status() -> tuple[bool, str, bool]:
         dbm: DatabaseManager = state["db_manager"]
@@ -31,10 +36,18 @@ def build_health_router(state: dict[str, Any]) -> APIRouter:
         now = time.monotonic()
         with probe_lock:
             if (now - probe_cache["ts"]) < _PROBE_CACHE_TTL_S:
-                return probe_cache["db_ok"], probe_cache["db_status"], probe_cache["schema_ok"]
+                return (
+                    probe_cache["db_ok"],
+                    probe_cache["db_status"],
+                    probe_cache["schema_ok"],
+                )
         db_ok, db_status = dbm.health_check()
         schema_ok = dbm.schema_ready() if db_ok else False
-        safe_status = "connected" if db_ok else ("unconfigured" if db_status == "unconfigured" else "unavailable")
+        safe_status = (
+            "connected"
+            if db_ok
+            else ("unconfigured" if db_status == "unconfigured" else "unavailable")
+        )
         with probe_lock:
             probe_cache["ts"] = now
             probe_cache["db_ok"] = db_ok
@@ -98,8 +111,12 @@ def build_health_router(state: dict[str, Any]) -> APIRouter:
                     "id": "risk-choice-aggregate-v1",
                     "scope": "aggregate_risky_choice_rate_prediction",
                     "loaded": bool(pred is not None and pred.is_loaded),
-                    "model_name": pred.bundle.get("model_name") if (pred and pred.bundle) else None,
-                    "licensing_status": pred.metadata.get("licensing_status") if pred else None,
+                    "model_name": pred.bundle.get("model_name")
+                    if (pred and pred.bundle)
+                    else None,
+                    "licensing_status": pred.metadata.get("licensing_status")
+                    if pred
+                    else None,
                 },
                 {
                     "id": "personalized-choice-v1",
@@ -119,8 +136,12 @@ def build_health_router(state: dict[str, Any]) -> APIRouter:
                     "id": "personality-scoring-ipip-50",
                     "scope": "deterministic_questionnaire_scoring",
                     "loaded": state["ipip_spec"] is not None,
-                    "scale_id": state["ipip_spec"].scale_id if state["ipip_spec"] is not None else None,
-                    "scale_version": state["ipip_spec"].scale_version if state["ipip_spec"] is not None else None,
+                    "scale_id": state["ipip_spec"].scale_id
+                    if state["ipip_spec"] is not None
+                    else None,
+                    "scale_version": state["ipip_spec"].scale_version
+                    if state["ipip_spec"] is not None
+                    else None,
                     "verification_status": (
                         state["ipip_spec"].verification_status
                         if state["ipip_spec"] is not None

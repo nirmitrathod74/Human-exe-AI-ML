@@ -40,23 +40,33 @@ def test_consent_and_assisted_choice_enforcement():
     opt_b = {"financial_security": 0.2}
 
     no_consent = DecisionObservation(
-        decision_id="d1", pseudonymous_user_id="u1",
-        option_a_features=opt_a, option_b_features=opt_b,
-        actual_choice="B", personal_training_consent=False,
+        decision_id="d1",
+        pseudonymous_user_id="u1",
+        option_a_features=opt_a,
+        option_b_features=opt_b,
+        actual_choice="B",
+        personal_training_consent=False,
     )
     assert model.record_and_update(no_consent)["updated"] is False
 
     assisted = DecisionObservation(
-        decision_id="d2", pseudonymous_user_id="u1",
-        option_a_features=opt_a, option_b_features=opt_b,
-        actual_choice="B", personal_training_consent=True, assistance_shown=True,
+        decision_id="d2",
+        pseudonymous_user_id="u1",
+        option_a_features=opt_a,
+        option_b_features=opt_b,
+        actual_choice="B",
+        personal_training_consent=True,
+        assistance_shown=True,
     )
     assert model.record_and_update(assisted)["updated"] is False
 
     skipped = DecisionObservation(
-        decision_id="d3", pseudonymous_user_id="u1",
-        option_a_features=opt_a, option_b_features=opt_b,
-        actual_choice="SKIPPED", personal_training_consent=True,
+        decision_id="d3",
+        pseudonymous_user_id="u1",
+        option_a_features=opt_a,
+        option_b_features=opt_b,
+        actual_choice="SKIPPED",
+        personal_training_consent=True,
     )
     assert model.record_and_update(skipped)["updated"] is False
     assert model.get_evidence_count("u1") == 0
@@ -71,9 +81,12 @@ def test_per_user_isolation_correction_rollback_and_deletion():
     # Update user A to strongly prefer B
     for i in range(4):
         obs = DecisionObservation(
-            decision_id=f"a_{i}", pseudonymous_user_id="user_A",
-            option_a_features=opt_a, option_b_features=opt_b,
-            actual_choice="B", personal_training_consent=True,
+            decision_id=f"a_{i}",
+            pseudonymous_user_id="user_A",
+            option_a_features=opt_a,
+            option_b_features=opt_b,
+            actual_choice="B",
+            personal_training_consent=True,
         )
         engine.predict_then_log_choice(obs)
 
@@ -84,9 +97,12 @@ def test_per_user_isolation_correction_rollback_and_deletion():
 
     # Correction changes version & stays valid
     corr = engine.apply_user_correction(
-        decision_id="a_corr", pseudonymous_user_id="user_A",
-        option_a_features=opt_a, option_b_features=opt_b,
-        corrected_choice="A", personal_training_consent=True,
+        decision_id="a_corr",
+        pseudonymous_user_id="user_A",
+        option_a_features=opt_a,
+        option_b_features=opt_b,
+        corrected_choice="A",
+        personal_training_consent=True,
     )
     assert corr["updated"] is True
     assert corr["model_version"] == 5

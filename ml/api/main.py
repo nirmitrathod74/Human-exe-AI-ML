@@ -61,7 +61,9 @@ __all__ = [
 ]
 
 
-def _db_unavailable(detail: str = "Persistent database is unavailable.") -> HTTPException:
+def _db_unavailable(
+    detail: str = "Persistent database is unavailable.",
+) -> HTTPException:
     return HTTPException(status_code=503, detail=detail)
 
 
@@ -77,7 +79,9 @@ def create_app(
     sec_cfg = security_config or load_security_config_from_env()
     sec_cfg.validate()
 
-    obs_cfg = observability_config or load_observability_config_from_env(environment=sec_cfg.environment)
+    obs_cfg = observability_config or load_observability_config_from_env(
+        environment=sec_cfg.environment
+    )
     obs_cfg.validate()
     configure_logging(obs_cfg)
 
@@ -184,8 +188,15 @@ def create_app(
         try:
             yield from dbm.session_scope()
         except DatabaseUnavailableError as exc:
-            raise _db_unavailable("Persistent database is not configured or unavailable.") from exc
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+            raise _db_unavailable(
+                "Persistent database is not configured or unavailable."
+            ) from exc
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             raise _db_unavailable("Persistent database error occurred.") from exc
 
     def get_personalization_service(

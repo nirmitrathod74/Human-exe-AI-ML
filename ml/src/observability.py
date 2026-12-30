@@ -67,24 +67,45 @@ ALLOWED_LOG_FIELDS: frozenset[str] = frozenset(
 # Defensive redaction patterns (second layer behind the strict allow-list)
 _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Database URLs with optional credentials
-    (re.compile(r"(?i)\b(?:postgresql(?:\+\w+)?|postgres|mysql(?:\+\w+)?|mssql(?:\+\w+)?|redis)://[^\s'\"<>]+"), "[REDACTED_DB_URL]"),
+    (
+        re.compile(
+            r"(?i)\b(?:postgresql(?:\+\w+)?|postgres|mysql(?:\+\w+)?|mssql(?:\+\w+)?|redis)://[^\s'\"<>]+"
+        ),
+        "[REDACTED_DB_URL]",
+    ),
     # SQLite file paths
     (re.compile(r"(?i)\bsqlite(?:\+\w+)?:///[^\s'\"<>]+"), "[REDACTED_DB_URL]"),
     # Authorization Bearer / Basic headers or raw JWT tokens
     (re.compile(r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9\-._~+/]+=*"), "[REDACTED_AUTH]"),
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"), "[REDACTED_JWT]"),
+    (
+        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+        "[REDACTED_JWT]",
+    ),
     # Common key=value secret assignments
     (
-        re.compile(r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|cookie|set-cookie|authorization)\s*[:=]\s*['\"]?[^\s,'\";&}]+"),
+        re.compile(
+            r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|cookie|set-cookie|authorization)\s*[:=]\s*['\"]?[^\s,'\";&}]+"
+        ),
         r"\1=[REDACTED]",
     ),
     # Email addresses
-    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
+    (
+        re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+        "[REDACTED_EMAIL]",
+    ),
     # Phone-like sequences (10+ digits with optional separators)
     (re.compile(r"(?<!\w)(?:\+?\d[\d\s\-()]{8,}\d)(?!\w)"), "[REDACTED_PHONE]"),
     # Private OS filesystem paths (Windows & POSIX)
-    (re.compile(r"(?i)[A-Z]:\\(?:Users|Windows|Program Files|home|root|var|etc)[^\s'\"<>]*"), "[REDACTED_PATH]"),
-    (re.compile(r"(?:/Users/|/home/|/root/|/etc/|/var/)[^\s'\"<>]+"), "[REDACTED_PATH]"),
+    (
+        re.compile(
+            r"(?i)[A-Z]:\\(?:Users|Windows|Program Files|home|root|var|etc)[^\s'\"<>]*"
+        ),
+        "[REDACTED_PATH]",
+    ),
+    (
+        re.compile(r"(?:/Users/|/home/|/root/|/etc/|/var/)[^\s'\"<>]+"),
+        "[REDACTED_PATH]",
+    ),
 )
 
 # Forbidden keys if accidentally passed inside nested dicts
@@ -119,10 +140,23 @@ _SENSITIVE_KEY_TOKENS: tuple[str, ...] = (
 )
 
 # Context variable for thread-safe & async-task-safe request correlation
-_request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("human_exe_request_id", default=None)
+_request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "human_exe_request_id", default=None
+)
 
 # Fixed histogram latency buckets (milliseconds) — bounded memory, zero raw duration storage
-_LATENCY_BUCKETS_MS: tuple[float, ...] = (5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0)
+_LATENCY_BUCKETS_MS: tuple[float, ...] = (
+    5.0,
+    10.0,
+    25.0,
+    50.0,
+    100.0,
+    250.0,
+    500.0,
+    1000.0,
+    2500.0,
+    5000.0,
+)
 
 
 @dataclass(frozen=True)
@@ -139,14 +173,20 @@ class ObservabilityConfig:
 
     def validate(self) -> None:
         if self.log_level.upper() not in _VALID_LOG_LEVELS:
-            raise ValueError(f"Invalid HUMAN_EXE_LOG_LEVEL={self.log_level!r}; expected one of {sorted(_VALID_LOG_LEVELS)}.")
+            raise ValueError(
+                f"Invalid HUMAN_EXE_LOG_LEVEL={self.log_level!r}; expected one of {sorted(_VALID_LOG_LEVELS)}."
+            )
         if self.log_format.lower() not in _VALID_LOG_FORMATS:
-            raise ValueError(f"Invalid HUMAN_EXE_LOG_FORMAT={self.log_format!r}; expected 'json' or 'text'.")
+            raise ValueError(
+                f"Invalid HUMAN_EXE_LOG_FORMAT={self.log_format!r}; expected 'json' or 'text'."
+            )
         if self.slow_request_ms <= 0:
             raise ValueError("HUMAN_EXE_SLOW_REQUEST_MS must be > 0.")
 
 
-def load_observability_config_from_env(environment: str | None = None) -> ObservabilityConfig:
+def load_observability_config_from_env(
+    environment: str | None = None,
+) -> ObservabilityConfig:
     env = (environment or os.getenv("HUMAN_EXE_ENV", "development")).strip().lower()
     level = os.getenv("HUMAN_EXE_LOG_LEVEL", "INFO").strip().upper()
     fmt = os.getenv("HUMAN_EXE_LOG_FORMAT", "json").strip().lower()
@@ -156,7 +196,9 @@ def load_observability_config_from_env(environment: str | None = None) -> Observ
     try:
         slow_ms = float(raw_slow)
     except ValueError as exc:
-        raise ValueError(f"Invalid HUMAN_EXE_SLOW_REQUEST_MS={raw_slow!r}; must be numeric.") from exc
+        raise ValueError(
+            f"Invalid HUMAN_EXE_SLOW_REQUEST_MS={raw_slow!r}; must be numeric."
+        ) from exc
 
     cfg = ObservabilityConfig(
         log_level=level,
@@ -262,9 +304,13 @@ class _BoundedHistogram:
             self._counts[-1] += 1
 
     def snapshot(self) -> dict[str, Any]:
-        bucket_map = {f"le_{int(b)}ms": self._counts[i] for i, b in enumerate(self._buckets)}
+        bucket_map = {
+            f"le_{int(b)}ms": self._counts[i] for i, b in enumerate(self._buckets)
+        }
         bucket_map["gt_5000ms"] = self._counts[-1]
-        mean_ms = round(self._total_sum / self._total_count, 3) if self._total_count else 0.0
+        mean_ms = (
+            round(self._total_sum / self._total_count, 3) if self._total_count else 0.0
+        )
         return {
             "count": self._total_count,
             "sum_ms": round(self._total_sum, 3),
@@ -327,7 +373,9 @@ class OperationalMetrics:
             elif len(self.http_status_counts) < self._max_status_keys:
                 self.http_status_counts[code_key] = 1
             else:
-                self.http_status_counts["other"] = self.http_status_counts.get("other", 0) + 1
+                self.http_status_counts["other"] = (
+                    self.http_status_counts.get("other", 0) + 1
+                )
             if status_code == 422:
                 self.http_validation_failures += 1
             elif status_code == 429:
@@ -360,7 +408,9 @@ class OperationalMetrics:
             elif kind == "schema_mismatch":
                 self.ml_schema_mismatches += 1
 
-    def record_db_checkout(self, duration_ms: float, *, timeout: bool = False, failed: bool = False) -> None:
+    def record_db_checkout(
+        self, duration_ms: float, *, timeout: bool = False, failed: bool = False
+    ) -> None:
         with self._lock:
             self._db_checkout_duration.observe(duration_ms)
             if timeout:
@@ -441,7 +491,13 @@ METRICS = OperationalMetrics()
 class PrivacySafeJSONFormatter(logging.Formatter):
     """Formats log records as single-line UTF-8 JSON using a strict field allow-list + redaction."""
 
-    def __init__(self, *, service: str = SERVICE_NAME, version: str = APP_VERSION, environment: str = "development") -> None:
+    def __init__(
+        self,
+        *,
+        service: str = SERVICE_NAME,
+        version: str = APP_VERSION,
+        environment: str = "development",
+    ) -> None:
         super().__init__()
         self.service = service
         self.version = version
@@ -481,7 +537,9 @@ class PrivacySafeJSONFormatter(logging.Formatter):
             if msg and msg != payload.get("event_name"):
                 payload["message"] = redact_text(msg, max_len=300)
 
-            return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+            return json.dumps(
+                payload, ensure_ascii=False, separators=(",", ":"), default=str
+            )
         except Exception:  # noqa: BLE001  # Logging formatter must never crash application code
             # Logging formatting MUST never crash application code or leak raw objects
             return (
@@ -497,11 +555,24 @@ class PrivacySafeTextFormatter(logging.Formatter):
         try:
             rid = getattr(record, "request_id", None) or get_current_request_id() or "-"
             extra_fields = getattr(record, "safe_fields", None) or {}
-            event = extra_fields.get("event_name", "log_message") if isinstance(extra_fields, Mapping) else "log_message"
-            parts = [utc_iso_now(), record.levelname, f"event={event}", f"request_id={rid}"]
+            event = (
+                extra_fields.get("event_name", "log_message")
+                if isinstance(extra_fields, Mapping)
+                else "log_message"
+            )
+            parts = [
+                utc_iso_now(),
+                record.levelname,
+                f"event={event}",
+                f"request_id={rid}",
+            ]
             if isinstance(extra_fields, Mapping):
                 for k, v in extra_fields.items():
-                    if k in ALLOWED_LOG_FIELDS and k not in ("event_name", "request_id") and v is not None:
+                    if (
+                        k in ALLOWED_LOG_FIELDS
+                        and k not in ("event_name", "request_id")
+                        and v is not None
+                    ):
                         parts.append(f"{k}={redact_text(str(v), max_len=128)}")
             return " ".join(parts)
         except Exception:  # noqa: BLE001  # Logging formatter must never crash application code
@@ -511,7 +582,9 @@ class PrivacySafeTextFormatter(logging.Formatter):
 class SafeStreamHandler(logging.StreamHandler):
     """Failure-safe stream handler that tracks dropped events instead of raising on I/O failure."""
 
-    def __init__(self, stream: TextIO | None = None, metrics: OperationalMetrics | None = None) -> None:
+    def __init__(
+        self, stream: TextIO | None = None, metrics: OperationalMetrics | None = None
+    ) -> None:
         super().__init__(stream=stream or sys.stdout)
         self._metrics = metrics or METRICS
 
@@ -540,7 +613,9 @@ class _UvicornAccessPrivacyFilter(logging.Filter):
                 # (client_addr, method, full_path, http_version, status_code)
                 args_list[0] = "[REDACTED_CLIENT]"
                 if isinstance(args_list[2], str):
-                    args_list[2] = redact_text(args_list[2].split("?", 1)[0], max_len=128)
+                    args_list[2] = redact_text(
+                        args_list[2].split("?", 1)[0], max_len=128
+                    )
                 record.args = tuple(args_list)
             elif isinstance(record.msg, str):
                 record.msg = redact_text(record.msg.split("?", 1)[0], max_len=200)
@@ -570,7 +645,9 @@ def configure_logging(
         for existing in list(target_logger.handlers):
             target_logger.removeHandler(existing)
 
-        handler = SafeStreamHandler(stream=stream or sys.stdout, metrics=metrics or METRICS)
+        handler = SafeStreamHandler(
+            stream=stream or sys.stdout, metrics=metrics or METRICS
+        )
         handler.set_name("human_exe_safe_handler")
         if cfg.log_format.lower() == "json":
             handler.setFormatter(
@@ -586,7 +663,9 @@ def configure_logging(
 
         # Attach idempotent privacy filter to uvicorn.access without replacing its handlers
         uv_access = logging.getLogger("uvicorn.access")
-        if not any(isinstance(f, _UvicornAccessPrivacyFilter) for f in uv_access.filters):
+        if not any(
+            isinstance(f, _UvicornAccessPrivacyFilter) for f in uv_access.filters
+        ):
             uv_access.addFilter(_UvicornAccessPrivacyFilter())
 
     return target_logger
@@ -616,7 +695,9 @@ def log_event(
             if k in ALLOWED_LOG_FIELDS and v is not None:
                 safe_fields[k] = v
         rid = request_id or get_current_request_id()
-        logger.log(lvl, event_name, extra={"safe_fields": safe_fields, "request_id": rid})
+        logger.log(
+            lvl, event_name, extra={"safe_fields": safe_fields, "request_id": rid}
+        )
     except Exception:  # noqa: BLE001  # Structured logging helper must never raise into callers
         METRICS.record_log_dropped()
 

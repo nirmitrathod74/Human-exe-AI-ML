@@ -108,7 +108,9 @@ def compute_multilabel_metrics(
         if np.any(y[:, j] == 1):
             ap_vals.append(float(average_precision_score(y[:, j], p[:, j])))
     ap_macro = float(np.mean(ap_vals)) if ap_vals else 0.0
-    ap_micro = float(average_precision_score(y.ravel(), p.ravel())) if np.any(y == 1) else 0.0
+    ap_micro = (
+        float(average_precision_score(y.ravel(), p.ravel())) if np.any(y == 1) else 0.0
+    )
 
     # BCE loss
     pc = np.clip(p, 1e-7, 1.0 - 1e-7)
@@ -116,13 +118,27 @@ def compute_multilabel_metrics(
 
     return {
         "threshold": thr_desc,
-        "micro_f1": round(float(f1_score(y, y_pred, average="micro", zero_division=0)), 6),
-        "macro_f1": round(float(f1_score(y, y_pred, average="macro", zero_division=0)), 6),
-        "weighted_f1": round(float(f1_score(y, y_pred, average="weighted", zero_division=0)), 6),
-        "micro_precision": round(float(precision_score(y, y_pred, average="micro", zero_division=0)), 6),
-        "macro_precision": round(float(precision_score(y, y_pred, average="macro", zero_division=0)), 6),
-        "micro_recall": round(float(recall_score(y, y_pred, average="micro", zero_division=0)), 6),
-        "macro_recall": round(float(recall_score(y, y_pred, average="macro", zero_division=0)), 6),
+        "micro_f1": round(
+            float(f1_score(y, y_pred, average="micro", zero_division=0)), 6
+        ),
+        "macro_f1": round(
+            float(f1_score(y, y_pred, average="macro", zero_division=0)), 6
+        ),
+        "weighted_f1": round(
+            float(f1_score(y, y_pred, average="weighted", zero_division=0)), 6
+        ),
+        "micro_precision": round(
+            float(precision_score(y, y_pred, average="micro", zero_division=0)), 6
+        ),
+        "macro_precision": round(
+            float(precision_score(y, y_pred, average="macro", zero_division=0)), 6
+        ),
+        "micro_recall": round(
+            float(recall_score(y, y_pred, average="micro", zero_division=0)), 6
+        ),
+        "macro_recall": round(
+            float(recall_score(y, y_pred, average="macro", zero_division=0)), 6
+        ),
         "hamming_loss": round(float(hamming_loss(y, y_pred)), 6),
         "subset_accuracy": round(float(accuracy_score(y, y_pred)), 6),
         "avg_precision_macro": round(ap_macro, 6),
@@ -149,7 +165,13 @@ def optimize_thresholds_on_dev(
         ma = float(f1_score(y_dev, yp, average="macro", zero_division=0))
         # Balanced selection maximizing mean(micro, macro) F1
         comb = 0.5 * mi + 0.5 * ma
-        curve.append({"threshold": round(float(t), 3), "micro_f1": round(mi, 5), "macro_f1": round(ma, 5)})
+        curve.append(
+            {
+                "threshold": round(float(t), 3),
+                "micro_f1": round(mi, 5),
+                "macro_f1": round(ma, 5),
+            }
+        )
         if comb > best_g_score:
             best_g_score = comb
             best_g_thr = float(t)
@@ -162,10 +184,22 @@ def optimize_thresholds_on_dev(
         if supp < min_support:
             continue
         best_lt = best_g_thr
-        best_lf1 = float(f1_score(y_dev[:, j], (p_dev[:, j] >= best_g_thr).astype(np.int32), zero_division=0))
+        best_lf1 = float(
+            f1_score(
+                y_dev[:, j],
+                (p_dev[:, j] >= best_g_thr).astype(np.int32),
+                zero_division=0,
+            )
+        )
         for t in np.linspace(0.10, 0.80, 71):
-            lf1 = float(f1_score(y_dev[:, j], (p_dev[:, j] >= t).astype(np.int32), zero_division=0))
-            if lf1 > best_lf1 + 0.005:  # small margin to avoid overfitting tiny dev bumps
+            lf1 = float(
+                f1_score(
+                    y_dev[:, j], (p_dev[:, j] >= t).astype(np.int32), zero_division=0
+                )
+            )
+            if (
+                lf1 > best_lf1 + 0.005
+            ):  # small margin to avoid overfitting tiny dev bumps
                 best_lf1 = lf1
                 best_lt = float(t)
         per_label[j] = best_lt
@@ -179,7 +213,11 @@ def optimize_thresholds_on_dev(
     def _sel(m: dict[str, Any]) -> float:
         return 0.5 * float(m["micro_f1"]) + 0.5 * float(m["macro_f1"])
 
-    opts = [("fixed_0.5", 0.5, m_05), ("global", best_g_thr, m_glob), ("per_label", per_label, m_per)]
+    opts = [
+        ("fixed_0.5", 0.5, m_05),
+        ("global", best_g_thr, m_glob),
+        ("per_label", per_label, m_per),
+    ]
     chosen_mode, _chosen_thr, chosen_metrics = max(opts, key=lambda x: _sel(x[2]))
     return {
         "chosen_mode": chosen_mode,
@@ -195,7 +233,9 @@ def optimize_thresholds_on_dev(
     }
 
 
-def _clean_slices(ds: GoEmotionsDataset) -> tuple[list[str], np.ndarray, list[str], np.ndarray, list[str], np.ndarray]:
+def _clean_slices(
+    ds: GoEmotionsDataset,
+) -> tuple[list[str], np.ndarray, list[str], np.ndarray, list[str], np.ndarray]:
     tr_x = ds.train.df["text_normalized"].tolist()
     tr_y = ds.train.y_multihot.astype(np.float32)
     dv_mask = ds.dev.df["is_clean_eval"].to_numpy()
@@ -223,35 +263,65 @@ def run_baselines(ds: GoEmotionsDataset) -> tuple[pd.DataFrame, dict[str, np.nda
     priors = tr_y.mean(axis=0, keepdims=True)
     p_freq = np.repeat(priors, len(dv_y), axis=0)
     m_a = compute_multilabel_metrics(dv_y_int, p_freq, 0.5)
-    m_a.update({"model": "freq_prior_baseline", "family": "Baseline", "train_sec": round(time.perf_counter() - t0, 2)})
+    m_a.update(
+        {
+            "model": "freq_prior_baseline",
+            "family": "Baseline",
+            "train_sec": round(time.perf_counter() - t0, 2),
+        }
+    )
     rows.append(m_a)
     dev_preds["freq_prior_baseline"] = p_freq.astype(np.float32)
-    _log("baseline", f"freq_prior: micro_f1={m_a['micro_f1']:.4f} macro_f1={m_a['macro_f1']:.4f} ap_macro={m_a['avg_precision_macro']:.4f}")
+    _log(
+        "baseline",
+        f"freq_prior: micro_f1={m_a['micro_f1']:.4f} macro_f1={m_a['macro_f1']:.4f} ap_macro={m_a['avg_precision_macro']:.4f}",
+    )
 
     # Vectorizers fit strictly on TRAIN ONLY (preserve punctuation/negation/contractions!)
     t_vec = time.perf_counter()
     vec_word = TfidfVectorizer(
-        ngram_range=(1, 2), min_df=2, max_df=0.98, sublinear_tf=True,
-        max_features=50_000, token_pattern=r"(?u)\b\w+\b|[!?]+", lowercase=True,
+        ngram_range=(1, 2),
+        min_df=2,
+        max_df=0.98,
+        sublinear_tf=True,
+        max_features=50_000,
+        token_pattern=r"(?u)\b\w+\b|[!?]+",
+        lowercase=True,
     )
     Xtr_w = vec_word.fit_transform(tr_x)
     Xdv_w = vec_word.transform(dv_x)
 
     vec_char = TfidfVectorizer(
-        analyzer="char_wb", ngram_range=(3, 5), min_df=3, max_df=0.98,
-        sublinear_tf=True, max_features=60_000, lowercase=True,
+        analyzer="char_wb",
+        ngram_range=(3, 5),
+        min_df=3,
+        max_df=0.98,
+        sublinear_tf=True,
+        max_features=60_000,
+        lowercase=True,
     )
     Xtr_c = vec_char.fit_transform(tr_x)
     Xdv_c = vec_char.transform(dv_x)
     Xtr_wc = hstack([Xtr_w, Xtr_c]).tocsr()
     Xdv_wc = hstack([Xdv_w, Xdv_c]).tocsr()
-    _log("baseline", f"tfidf built in {time.perf_counter()-t_vec:.1f}s (word={Xtr_w.shape[1]}, char={Xtr_c.shape[1]})")
+    _log(
+        "baseline",
+        f"tfidf built in {time.perf_counter() - t_vec:.1f}s (word={Xtr_w.shape[1]}, char={Xtr_c.shape[1]})",
+    )
 
     best_base_name = ""
     best_base_score = -1.0
     best_base_bundle: dict[str, Any] | None = None
 
-    def _try_clf(name: str, family: str, clf: Any, Xtr: Any, Xdv: Any, vec_kind: str, params: dict[str, Any]) -> None:
+    def _try_clf(
+        name: str,
+        family: str,
+        clf: Any,
+        Xtr: Any,
+        Xdv: Any,
+        vec_kind: str,
+        params: dict[str, Any],
+    ) -> None:
         nonlocal best_base_name, best_base_score, best_base_bundle
         t0 = time.perf_counter()
         clf.fit(Xtr, tr_y_int)
@@ -261,20 +331,25 @@ def run_baselines(ds: GoEmotionsDataset) -> tuple[pd.DataFrame, dict[str, np.nda
         thr_info = optimize_thresholds_on_dev(dv_y_int, p_dv)
         m_opt = thr_info["chosen_dev_metrics"]
         rec = dict(m_opt)
-        rec.update({
-            "model": name,
-            "family": family,
-            "micro_f1_05": m_05["micro_f1"],
-            "macro_f1_05": m_05["macro_f1"],
-            "opt_mode": thr_info["chosen_mode"],
-            "global_thr": thr_info["global_threshold"],
-            "train_sec": dur,
-            "params": json.dumps(params),
-        })
+        rec.update(
+            {
+                "model": name,
+                "family": family,
+                "micro_f1_05": m_05["micro_f1"],
+                "macro_f1_05": m_05["macro_f1"],
+                "opt_mode": thr_info["chosen_mode"],
+                "global_thr": thr_info["global_threshold"],
+                "train_sec": dur,
+                "params": json.dumps(params),
+            }
+        )
         rows.append(rec)
         dev_preds[name] = p_dv
         score = 0.5 * float(m_opt["micro_f1"]) + 0.5 * float(m_opt["macro_f1"])
-        _log("baseline", f"{name}: micro={m_opt['micro_f1']:.4f} macro={m_opt['macro_f1']:.4f} ap_macro={m_opt['avg_precision_macro']:.4f} ({dur}s, thr={thr_info['chosen_mode']})")
+        _log(
+            "baseline",
+            f"{name}: micro={m_opt['micro_f1']:.4f} macro={m_opt['macro_f1']:.4f} ap_macro={m_opt['avg_precision_macro']:.4f} ({dur}s, thr={thr_info['chosen_mode']})",
+        )
         if score > best_base_score:
             best_base_score = score
             best_base_name = name
@@ -290,23 +365,68 @@ def run_baselines(ds: GoEmotionsDataset) -> tuple[pd.DataFrame, dict[str, np.nda
 
     # Model B: Word TF-IDF + OvR LogReg (C sweep + balanced check)
     for C in (0.5, 1.0, 2.0, 4.0):
-        clf = OneVsRestClassifier(LogisticRegression(C=C, max_iter=500, solver="lbfgs"), n_jobs=min(8, max(1, (os.cpu_count() or 4) - 2)))
-        _try_clf(f"tfidf_word_ovr_lr_C{C}", "TFIDF_LogReg", clf, Xtr_w, Xdv_w, "word", {"C": C, "class_weight": None})
+        clf = OneVsRestClassifier(
+            LogisticRegression(C=C, max_iter=500, solver="lbfgs"),
+            n_jobs=min(8, max(1, (os.cpu_count() or 4) - 2)),
+        )
+        _try_clf(
+            f"tfidf_word_ovr_lr_C{C}",
+            "TFIDF_LogReg",
+            clf,
+            Xtr_w,
+            Xdv_w,
+            "word",
+            {"C": C, "class_weight": None},
+        )
 
-    clf_bal = OneVsRestClassifier(LogisticRegression(C=1.0, max_iter=500, class_weight="balanced", solver="lbfgs"), n_jobs=min(8, max(1, (os.cpu_count() or 4) - 2)))
-    _try_clf("tfidf_word_ovr_lr_C1.0_bal", "TFIDF_LogReg", clf_bal, Xtr_w, Xdv_w, "word", {"C": 1.0, "class_weight": "balanced"})
+    clf_bal = OneVsRestClassifier(
+        LogisticRegression(
+            C=1.0, max_iter=500, class_weight="balanced", solver="lbfgs"
+        ),
+        n_jobs=min(8, max(1, (os.cpu_count() or 4) - 2)),
+    )
+    _try_clf(
+        "tfidf_word_ovr_lr_C1.0_bal",
+        "TFIDF_LogReg",
+        clf_bal,
+        Xtr_w,
+        Xdv_w,
+        "word",
+        {"C": 1.0, "class_weight": "balanced"},
+    )
 
     # Model C: Word+Char TF-IDF + OvR LogReg
     for C in (2.0, 4.0):
-        clf_wc = OneVsRestClassifier(LogisticRegression(C=C, max_iter=500, solver="lbfgs"), n_jobs=min(8, max(1, (os.cpu_count() or 4) - 2)))
-        _try_clf(f"tfidf_wordchar_ovr_lr_C{C}", "TFIDF_WordChar_LogReg", clf_wc, Xtr_wc, Xdv_wc, "word_char", {"C": C, "class_weight": None})
+        clf_wc = OneVsRestClassifier(
+            LogisticRegression(C=C, max_iter=500, solver="lbfgs"),
+            n_jobs=min(8, max(1, (os.cpu_count() or 4) - 2)),
+        )
+        _try_clf(
+            f"tfidf_wordchar_ovr_lr_C{C}",
+            "TFIDF_WordChar_LogReg",
+            clf_wc,
+            Xtr_wc,
+            Xdv_wc,
+            "word_char",
+            {"C": C, "class_weight": None},
+        )
 
     # Model D: Word+Char TF-IDF + Calibrated LinearSVC
     clf_svc = OneVsRestClassifier(
-        CalibratedClassifierCV(LinearSVC(C=0.5, random_state=RANDOM_SEED), cv=3, method="sigmoid"),
+        CalibratedClassifierCV(
+            LinearSVC(C=0.5, random_state=RANDOM_SEED), cv=3, method="sigmoid"
+        ),
         n_jobs=min(8, max(1, (os.cpu_count() or 4) - 2)),
     )
-    _try_clf("tfidf_wordchar_calibrated_svc", "TFIDF_LinearSVC", clf_svc, Xtr_wc, Xdv_wc, "word_char", {"C": 0.5, "cal_cv": 3})
+    _try_clf(
+        "tfidf_wordchar_calibrated_svc",
+        "TFIDF_LinearSVC",
+        clf_svc,
+        Xtr_wc,
+        Xdv_wc,
+        "word_char",
+        {"C": 0.5, "cal_cv": 3},
+    )
 
     # Save best baseline artifact atomically
     if best_base_bundle is not None:
@@ -314,18 +434,25 @@ def run_baselines(ds: GoEmotionsDataset) -> tuple[pd.DataFrame, dict[str, np.nda
         final_p = BASE_ART_DIR / "model.joblib"
         joblib.dump(best_base_bundle, tmp_p, compress=3)
         tmp_p.replace(final_p)
-        _atomic_json(BASE_ART_DIR / "metadata.json", {
-            "model_name": best_base_name,
-            "model_version": "1.0.0",
-            "model_sha256": _sha256_file(final_p),
-            "model_size_mb": round(final_p.stat().st_size / 1048576, 3),
-            "labels": list(ds.labels),
-            "thresholds": best_base_bundle["thresholds"],
-            "created_at_utc": _utc_now(),
-        })
+        _atomic_json(
+            BASE_ART_DIR / "metadata.json",
+            {
+                "model_name": best_base_name,
+                "model_version": "1.0.0",
+                "model_sha256": _sha256_file(final_p),
+                "model_size_mb": round(final_p.stat().st_size / 1048576, 3),
+                "labels": list(ds.labels),
+                "thresholds": best_base_bundle["thresholds"],
+                "created_at_utc": _utc_now(),
+            },
+        )
         np.save(REP_DIR / "dev_pred_best_baseline.npy", dev_preds[best_base_name])
 
-    df_b = pd.DataFrame(rows).sort_values("macro_f1", ascending=False).reset_index(drop=True)
+    df_b = (
+        pd.DataFrame(rows)
+        .sort_values("macro_f1", ascending=False)
+        .reset_index(drop=True)
+    )
     df_b.to_csv(REP_DIR / "BASELINE_COMPARISON.csv", index=False)
     _log("baseline", f"BEST={best_base_name} saved to {BASE_ART_DIR / 'model.joblib'}")
     return df_b, dev_preds
@@ -364,15 +491,22 @@ def train_transformer(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
     use_fp16 = device.type == "cuda" and not use_bf16
-    amp_dtype = torch.bfloat16 if use_bf16 else (torch.float16 if use_fp16 else torch.float32)
-    _log(run_tag, f"model={model_name} device={device} amp={amp_dtype} epochs={epochs} lr={lr} bs={batch_size}x{grad_accum} max_len={max_length} pos_weight={use_pos_weight}")
+    amp_dtype = (
+        torch.bfloat16 if use_bf16 else (torch.float16 if use_fp16 else torch.float32)
+    )
+    _log(
+        run_tag,
+        f"model={model_name} device={device} amp={amp_dtype} epochs={epochs} lr={lr} bs={batch_size}x{grad_accum} max_len={max_length} pos_weight={use_pos_weight}",
+    )
 
     tr_x, tr_y, dv_x, dv_y, _, _ = _clean_slices(ds)
     tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=True)
 
     class _TextDataset(Dataset):
         def __init__(self, texts: list[str], labels: np.ndarray) -> None:
-            self.enc = tokenizer(texts, truncation=True, max_length=max_length, padding=False)
+            self.enc = tokenizer(
+                texts, truncation=True, max_length=max_length, padding=False
+            )
             self.labels = labels
 
         def __len__(self) -> int:
@@ -391,7 +525,9 @@ def train_transformer(
         max_l = max(len(b["input_ids"]) for b in batch)
         input_ids = torch.full((len(batch), max_l), pad_id, dtype=torch.long)
         attn_mask = torch.zeros((len(batch), max_l), dtype=torch.long)
-        labels = torch.tensor(np.stack([b["labels"] for b in batch]), dtype=torch.float32)
+        labels = torch.tensor(
+            np.stack([b["labels"] for b in batch]), dtype=torch.float32
+        )
         for i, b in enumerate(batch):
             ln = len(b["input_ids"])
             input_ids[i, :ln] = torch.tensor(b["input_ids"], dtype=torch.long)
@@ -400,8 +536,22 @@ def train_transformer(
 
     tr_ds = _TextDataset(tr_x, tr_y)
     dv_ds = _TextDataset(dv_x, dv_y)
-    tr_loader = DataLoader(tr_ds, batch_size=batch_size, shuffle=True, collate_fn=_collate, num_workers=0, pin_memory=(device.type == "cuda"))
-    dv_loader = DataLoader(dv_ds, batch_size=min(128, batch_size * 4), shuffle=False, collate_fn=_collate, num_workers=0, pin_memory=(device.type == "cuda"))
+    tr_loader = DataLoader(
+        tr_ds,
+        batch_size=batch_size,
+        shuffle=True,
+        collate_fn=_collate,
+        num_workers=0,
+        pin_memory=(device.type == "cuda"),
+    )
+    dv_loader = DataLoader(
+        dv_ds,
+        batch_size=min(128, batch_size * 4),
+        shuffle=False,
+        collate_fn=_collate,
+        num_workers=0,
+        pin_memory=(device.type == "cuda"),
+    )
 
     id2label = {i: lbl for i, lbl in enumerate(ds.labels)}
     label2id = {lbl: i for i, lbl in enumerate(ds.labels)}
@@ -449,7 +599,11 @@ def train_transformer(
             mask = batch["attention_mask"].to(device, non_blocking=True)
             lbls = batch["labels"].to(device, non_blocking=True)
 
-            with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
+            with torch.amp.autocast(
+                device_type=device.type,
+                dtype=amp_dtype,
+                enabled=(device.type == "cuda"),
+            ):
                 out = model(input_ids=ids, attention_mask=mask)
                 loss = criterion(out.logits, lbls) / grad_accum
 
@@ -485,7 +639,11 @@ def train_transformer(
                 ids = batch["input_ids"].to(device, non_blocking=True)
                 mask = batch["attention_mask"].to(device, non_blocking=True)
                 lbls = batch["labels"].to(device, non_blocking=True)
-                with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
+                with torch.amp.autocast(
+                    device_type=device.type,
+                    dtype=amp_dtype,
+                    enabled=(device.type == "cuda"),
+                ):
                     out = model(input_ids=ids, attention_mask=mask)
                     dv_loss_sum += float(criterion(out.logits, lbls).item()) * len(lbls)
                 dv_probs_list.append(torch.sigmoid(out.logits.float()).cpu().numpy())
@@ -495,7 +653,11 @@ def train_transformer(
 
         m_05 = compute_multilabel_metrics(dv_y.astype(np.int32), dv_probs, 0.5)
         comb = 0.5 * float(m_05["micro_f1"]) + 0.5 * float(m_05["macro_f1"])
-        peak_vram = round(torch.cuda.max_memory_allocated() / (1024**2), 1) if device.type == "cuda" else 0.0
+        peak_vram = (
+            round(torch.cuda.max_memory_allocated() / (1024**2), 1)
+            if device.type == "cuda"
+            else 0.0
+        )
         cur_lr = float(optimizer.param_groups[0]["lr"])
 
         ep_rec = {
@@ -568,11 +730,19 @@ def train_transformer(
         torch.cuda.empty_cache()
 
     m_opt = thr_info["chosen_dev_metrics"]
-    _log(run_tag, f"FINISHED best_ep={best_epoch} opt_mode={thr_info['chosen_mode']} micro={m_opt['micro_f1']:.4f} macro={m_opt['macro_f1']:.4f} ap_macro={m_opt['avg_precision_macro']:.4f} ({total_s}s)")
+    _log(
+        run_tag,
+        f"FINISHED best_ep={best_epoch} opt_mode={thr_info['chosen_mode']} micro={m_opt['micro_f1']:.4f} macro={m_opt['macro_f1']:.4f} ap_macro={m_opt['avg_precision_macro']:.4f} ({total_s}s)",
+    )
     return meta
 
 
-def predict_transformer_dir(model_dir: Path, texts: list[str], max_length: int = MAX_SEQ_LEN, batch_size: int = 128) -> tuple[np.ndarray, float]:
+def predict_transformer_dir(
+    model_dir: Path,
+    texts: list[str],
+    max_length: int = MAX_SEQ_LEN,
+    batch_size: int = 128,
+) -> tuple[np.ndarray, float]:
     """Load saved safetensors transformer and return (probs, latency_ms_total)."""
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
@@ -584,7 +754,9 @@ def predict_transformer_dir(model_dir: Path, texts: list[str], max_length: int =
     mdl = AutoModelForSequenceClassification.from_pretrained(model_dir).to(device)
     mdl.eval()
 
-    enc = tok(texts, truncation=True, max_length=max_length, padding=True, return_tensors="pt")
+    enc = tok(
+        texts, truncation=True, max_length=max_length, padding=True, return_tensors="pt"
+    )
     n = len(texts)
     outs = []
     t0 = time.perf_counter()
@@ -592,7 +764,11 @@ def predict_transformer_dir(model_dir: Path, texts: list[str], max_length: int =
         for start in range(0, n, batch_size):
             ids = enc["input_ids"][start : start + batch_size].to(device)
             mask = enc["attention_mask"][start : start + batch_size].to(device)
-            with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
+            with torch.amp.autocast(
+                device_type=device.type,
+                dtype=amp_dtype,
+                enabled=(device.type == "cuda"),
+            ):
                 logits = mdl(input_ids=ids, attention_mask=mask).logits
             outs.append(torch.sigmoid(logits.float()).cpu().numpy())
     ms = (time.perf_counter() - t0) * 1000.0
@@ -603,7 +779,9 @@ def predict_transformer_dir(model_dir: Path, texts: list[str], max_length: int =
     return np.vstack(outs).astype(np.float32), ms
 
 
-_BASELINE_HISTORICAL_SHA256 = "5ed67f9dd28cfa1ae609233f2b53724535ce7a566191ee006526f5b92bc765ad"
+_BASELINE_HISTORICAL_SHA256 = (
+    "5ed67f9dd28cfa1ae609233f2b53724535ce7a566191ee006526f5b92bc765ad"
+)
 
 
 def load_verified_baseline_bundle(
@@ -626,7 +804,12 @@ def load_verified_baseline_bundle(
     return joblib.load(canonical)
 
 
-def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champion_tag: str, model_comparison_rows: list[dict[str, Any]]) -> dict[str, Any]:
+def evaluate_sealed_test_once(
+    ds: GoEmotionsDataset,
+    champion_dir: Path,
+    champion_tag: str,
+    model_comparison_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
     """Run the GoEmotions clean sealed test evaluation (`5,311` rows) EXACTLY ONCE."""
     if RECEIPT_PATH.exists():
         _log("sealed_test", "SKIPPED_ALREADY_EVALUATED (receipt exists)")
@@ -638,12 +821,19 @@ def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champio
     thr_info = meta["thresholds"]
     mode = thr_info["chosen_mode"]
     thr_val: float | np.ndarray = (
-        0.5 if mode == "fixed_0.5"
-        else (float(thr_info["global_threshold"]) if mode == "global" else np.array(thr_info["per_label_thresholds"], dtype=np.float64))
+        0.5
+        if mode == "fixed_0.5"
+        else (
+            float(thr_info["global_threshold"])
+            if mode == "global"
+            else np.array(thr_info["per_label_thresholds"], dtype=np.float64)
+        )
     )
 
     _log("sealed_test", f"UNSEALING_ONCE champion={champion_tag} thr_mode={mode}")
-    p_te, ms_total = predict_transformer_dir(champion_dir, te_x, max_length=int(meta.get("max_length", MAX_SEQ_LEN)))
+    p_te, ms_total = predict_transformer_dir(
+        champion_dir, te_x, max_length=int(meta.get("max_length", MAX_SEQ_LEN))
+    )
     m_test = compute_multilabel_metrics(te_y_int, p_te, thr_val)
     m_test_05 = compute_multilabel_metrics(te_y_int, p_te, 0.5)
     m_test["champion_tag"] = champion_tag
@@ -655,7 +845,14 @@ def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champio
     m_test["rows_per_sec"] = int(len(te_y_int) / max(ms_total / 1000.0, 1e-6))
 
     # Per-label metrics table
-    yp_te = (p_te >= (thr_val.reshape(1, -1) if isinstance(thr_val, np.ndarray) else float(thr_val))).astype(np.int32)
+    yp_te = (
+        p_te
+        >= (
+            thr_val.reshape(1, -1)
+            if isinstance(thr_val, np.ndarray)
+            else float(thr_val)
+        )
+    ).astype(np.int32)
     pl_rows = []
     for j, lbl in enumerate(ds.labels):
         yt_j, yp_j, pr_j = te_y_int[:, j], yp_te[:, j], p_te[:, j]
@@ -664,30 +861,45 @@ def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champio
         fn = int(np.sum((yt_j == 1) & (yp_j == 0)))
         tn = int(np.sum((yt_j == 0) & (yp_j == 0)))
         ap_j = float(average_precision_score(yt_j, pr_j)) if np.any(yt_j == 1) else 0.0
-        pl_rows.append({
-            "label_id": j,
-            "emotion": lbl,
-            "train_count": int(ds.train_label_frequencies[lbl]["count"]),
-            "test_support": int(np.sum(yt_j == 1)),
-            "threshold": round(float(thr_val[j]) if isinstance(thr_val, np.ndarray) else float(thr_val), 3),
-            "precision": round(float(precision_score(yt_j, yp_j, zero_division=0)), 4),
-            "recall": round(float(recall_score(yt_j, yp_j, zero_division=0)), 4),
-            "f1": round(float(f1_score(yt_j, yp_j, zero_division=0)), 4),
-            "ap": round(ap_j, 4),
-            "tp": tp, "fp": fp, "fn": fn, "tn": tn,
-        })
+        pl_rows.append(
+            {
+                "label_id": j,
+                "emotion": lbl,
+                "train_count": int(ds.train_label_frequencies[lbl]["count"]),
+                "test_support": int(np.sum(yt_j == 1)),
+                "threshold": round(
+                    float(thr_val[j])
+                    if isinstance(thr_val, np.ndarray)
+                    else float(thr_val),
+                    3,
+                ),
+                "precision": round(
+                    float(precision_score(yt_j, yp_j, zero_division=0)), 4
+                ),
+                "recall": round(float(recall_score(yt_j, yp_j, zero_division=0)), 4),
+                "f1": round(float(f1_score(yt_j, yp_j, zero_division=0)), 4),
+                "ap": round(ap_j, 4),
+                "tp": tp,
+                "fp": fp,
+                "fn": fn,
+                "tn": tn,
+            }
+        )
     pd.DataFrame(pl_rows).to_csv(REP_DIR / "PER_LABEL_METRICS.csv", index=False)
 
     # Also compute anonymized top co-occurrence/confusion matrix (28x28) for Notebook 08
     # confusion_proxy[true, pred] counts occurrences where true==1 and pred==1
     conf_mat = (te_y_int.T @ yp_te).astype(int).tolist()
-    _atomic_json(REP_DIR / "EVAL_CURVE_DATA.json", {
-        "note": "Aggregate GoEmotions clean-test evaluation summaries (zero raw Reddit text).",
-        "labels": list(ds.labels),
-        "threshold_curve_dev": thr_info.get("threshold_curve", []),
-        "true_by_pred_matrix": conf_mat,
-        "training_history": meta.get("history", []),
-    })
+    _atomic_json(
+        REP_DIR / "EVAL_CURVE_DATA.json",
+        {
+            "note": "Aggregate GoEmotions clean-test evaluation summaries (zero raw Reddit text).",
+            "labels": list(ds.labels),
+            "threshold_curve_dev": thr_info.get("threshold_curve", []),
+            "true_by_pred_matrix": conf_mat,
+            "training_history": meta.get("history", []),
+        },
+    )
 
     # Also evaluate best traditional baseline on clean test in the same single pass for fair table!
     base_bundle = load_verified_baseline_bundle(BASE_ART_DIR / "model.joblib")
@@ -698,22 +910,35 @@ def evaluate_sealed_test_once(ds: GoEmotionsDataset, champion_dir: Path, champio
     b_thr_info = base_bundle["thresholds"]
     b_mode = b_thr_info["chosen_mode"]
     b_thr: float | np.ndarray = (
-        0.5 if b_mode == "fixed_0.5"
-        else (float(b_thr_info["global_threshold"]) if b_mode == "global" else np.array(b_thr_info["per_label_thresholds"], dtype=np.float64))
+        0.5
+        if b_mode == "fixed_0.5"
+        else (
+            float(b_thr_info["global_threshold"])
+            if b_mode == "global"
+            else np.array(b_thr_info["per_label_thresholds"], dtype=np.float64)
+        )
     )
     m_base_test = compute_multilabel_metrics(te_y_int, p_te_base, b_thr)
     m_test["best_baseline_name"] = base_bundle["model_name"]
     m_test["best_baseline_test_metrics"] = m_base_test
 
     _atomic_json(REP_DIR / "TEST_METRICS.json", m_test)
-    pd.DataFrame(model_comparison_rows).to_csv(REP_DIR / "MODEL_COMPARISON.csv", index=False)
-    _atomic_json(RECEIPT_PATH, {
-        "completed_at_utc": _utc_now(),
-        "champion_tag": champion_tag,
-        "test_rows_clean": len(te_y_int),
-        "sealed_eval_count": 1,
-    })
-    _log("sealed_test", f"COMPLETED micro_f1={m_test['micro_f1']:.4f} macro_f1={m_test['macro_f1']:.4f} ap_macro={m_test['avg_precision_macro']:.4f} hamming={m_test['hamming_loss']:.5f}")
+    pd.DataFrame(model_comparison_rows).to_csv(
+        REP_DIR / "MODEL_COMPARISON.csv", index=False
+    )
+    _atomic_json(
+        RECEIPT_PATH,
+        {
+            "completed_at_utc": _utc_now(),
+            "champion_tag": champion_tag,
+            "test_rows_clean": len(te_y_int),
+            "sealed_eval_count": 1,
+        },
+    )
+    _log(
+        "sealed_test",
+        f"COMPLETED micro_f1={m_test['micro_f1']:.4f} macro_f1={m_test['macro_f1']:.4f} ap_macro={m_test['avg_precision_macro']:.4f} hamming={m_test['hamming_loss']:.5f}",
+    )
     return m_test
 
 
@@ -737,11 +962,16 @@ def run_full_goemotions(
     # P2: Traditional baselines
     df_base, _ = run_baselines(ds)
     for r in df_base.to_dict(orient="records"):
-        comp_rows.append({
-            "model": r["model"], "family": r["family"],
-            "dev_micro_f1": r["micro_f1"], "dev_macro_f1": r["macro_f1"],
-            "dev_ap_macro": r["avg_precision_macro"], "train_sec": r["train_sec"],
-        })
+        comp_rows.append(
+            {
+                "model": r["model"],
+                "family": r["family"],
+                "dev_micro_f1": r["micro_f1"],
+                "dev_macro_f1": r["macro_f1"],
+                "dev_ap_macro": r["avg_precision_macro"],
+                "train_sec": r["train_sec"],
+            }
+        )
 
     # P3: DistilBERT (unweighted BCE)
     m_d1 = train_transformer(
@@ -749,15 +979,24 @@ def run_full_goemotions(
         model_name="distilbert/distilbert-base-uncased",
         save_dir=DISTIL_ART_DIR,
         run_tag="distilbert_unweighted",
-        epochs=4, lr=2e-5, batch_size=32, grad_accum=1, use_pos_weight=False,
+        epochs=4,
+        lr=2e-5,
+        batch_size=32,
+        grad_accum=1,
+        use_pos_weight=False,
     )
-    comp_rows.append({
-        "model": "distilbert_unweighted", "family": "DistilBERT",
-        "dev_micro_f1": m_d1["thresholds"]["chosen_dev_metrics"]["micro_f1"],
-        "dev_macro_f1": m_d1["thresholds"]["chosen_dev_metrics"]["macro_f1"],
-        "dev_ap_macro": m_d1["thresholds"]["chosen_dev_metrics"]["avg_precision_macro"],
-        "train_sec": m_d1["total_train_sec"],
-    })
+    comp_rows.append(
+        {
+            "model": "distilbert_unweighted",
+            "family": "DistilBERT",
+            "dev_micro_f1": m_d1["thresholds"]["chosen_dev_metrics"]["micro_f1"],
+            "dev_macro_f1": m_d1["thresholds"]["chosen_dev_metrics"]["macro_f1"],
+            "dev_ap_macro": m_d1["thresholds"]["chosen_dev_metrics"][
+                "avg_precision_macro"
+            ],
+            "train_sec": m_d1["total_train_sec"],
+        }
+    )
 
     # Compare unweighted vs bounded sqrt pos_weight on DistilBERT (clean dev only!)
     tmp_pw_dir = ART_BASE / "_tmp_distilbert_pw"
@@ -766,21 +1005,32 @@ def run_full_goemotions(
         model_name="distilbert/distilbert-base-uncased",
         save_dir=tmp_pw_dir,
         run_tag="distilbert_posweight",
-        epochs=4, lr=2e-5, batch_size=32, grad_accum=1, use_pos_weight=True, pos_weight_cap=8.0,
+        epochs=4,
+        lr=2e-5,
+        batch_size=32,
+        grad_accum=1,
+        use_pos_weight=True,
+        pos_weight_cap=8.0,
     )
-    comp_rows.append({
-        "model": "distilbert_posweight", "family": "DistilBERT_PW",
-        "dev_micro_f1": m_d2["thresholds"]["chosen_dev_metrics"]["micro_f1"],
-        "dev_macro_f1": m_d2["thresholds"]["chosen_dev_metrics"]["macro_f1"],
-        "dev_ap_macro": m_d2["thresholds"]["chosen_dev_metrics"]["avg_precision_macro"],
-        "train_sec": m_d2["total_train_sec"],
-    })
+    comp_rows.append(
+        {
+            "model": "distilbert_posweight",
+            "family": "DistilBERT_PW",
+            "dev_micro_f1": m_d2["thresholds"]["chosen_dev_metrics"]["micro_f1"],
+            "dev_macro_f1": m_d2["thresholds"]["chosen_dev_metrics"]["macro_f1"],
+            "dev_ap_macro": m_d2["thresholds"]["chosen_dev_metrics"][
+                "avg_precision_macro"
+            ],
+            "train_sec": m_d2["total_train_sec"],
+        }
+    )
 
     def _score_meta(m: dict[str, Any]) -> float:
         cm = m["thresholds"]["chosen_dev_metrics"]
         return 0.5 * float(cm["micro_f1"]) + 0.5 * float(cm["macro_f1"])
 
     import shutil
+
     best_tag, best_dir, best_meta = "distilbert_unweighted", DISTIL_ART_DIR, m_d1
     if _score_meta(m_d2) > _score_meta(m_d1):
         shutil.rmtree(DISTIL_ART_DIR, ignore_errors=True)
@@ -797,22 +1047,40 @@ def run_full_goemotions(
                 model_name="FacebookAI/roberta-base",
                 save_dir=ROBERTA_ART_DIR,
                 run_tag="roberta_base",
-                epochs=4, lr=2e-5, batch_size=32, grad_accum=1, use_pos_weight=False,
+                epochs=4,
+                lr=2e-5,
+                batch_size=32,
+                grad_accum=1,
+                use_pos_weight=False,
             )
-            comp_rows.append({
-                "model": "roberta_base", "family": "RoBERTa",
-                "dev_micro_f1": m_rb["thresholds"]["chosen_dev_metrics"]["micro_f1"],
-                "dev_macro_f1": m_rb["thresholds"]["chosen_dev_metrics"]["macro_f1"],
-                "dev_ap_macro": m_rb["thresholds"]["chosen_dev_metrics"]["avg_precision_macro"],
-                "train_sec": m_rb["total_train_sec"],
-            })
+            comp_rows.append(
+                {
+                    "model": "roberta_base",
+                    "family": "RoBERTa",
+                    "dev_micro_f1": m_rb["thresholds"]["chosen_dev_metrics"][
+                        "micro_f1"
+                    ],
+                    "dev_macro_f1": m_rb["thresholds"]["chosen_dev_metrics"][
+                        "macro_f1"
+                    ],
+                    "dev_ap_macro": m_rb["thresholds"]["chosen_dev_metrics"][
+                        "avg_precision_macro"
+                    ],
+                    "train_sec": m_rb["total_train_sec"],
+                }
+            )
             if _score_meta(m_rb) > _score_meta(best_meta):
                 best_tag, best_dir, best_meta = "roberta_base", ROBERTA_ART_DIR, m_rb
         except Exception as exc:  # noqa: BLE001  # Optional RoBERTa challenger defers without aborting pipeline
             _log("roberta", f"DEFERRED due to {type(exc).__name__}: {str(exc)[:160]}")
 
     test_metrics = evaluate_sealed_test_once(ds, best_dir, best_tag, comp_rows)
-    return {"champion_tag": best_tag, "champion_dir": str(best_dir), "test_metrics": test_metrics, "comparison": comp_rows}
+    return {
+        "champion_tag": best_tag,
+        "champion_dir": str(best_dir),
+        "test_metrics": test_metrics,
+        "comparison": comp_rows,
+    }
 
 
 if __name__ == "__main__":

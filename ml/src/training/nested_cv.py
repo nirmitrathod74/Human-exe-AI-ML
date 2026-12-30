@@ -40,9 +40,13 @@ class NestedCVConfig:
 
     def validate(self) -> None:
         if self.outer_splits < 2:
-            raise NestedCVAuditError(f"outer_splits must be >= 2, got {self.outer_splits}")
+            raise NestedCVAuditError(
+                f"outer_splits must be >= 2, got {self.outer_splits}"
+            )
         if self.inner_splits < 2:
-            raise NestedCVAuditError(f"inner_splits must be >= 2, got {self.inner_splits}")
+            raise NestedCVAuditError(
+                f"inner_splits must be >= 2, got {self.inner_splits}"
+            )
 
 
 @dataclass(frozen=True)
@@ -141,7 +145,9 @@ def build_nested_group_cv_plan(
     plans: list[OuterFoldPlan] = []
     seen_val_indices: list[int] = []
 
-    for outer_idx, (tr_pos, va_pos) in enumerate(outer_gkf.split(np.zeros(n_samples), groups=g_perm)):
+    for outer_idx, (tr_pos, va_pos) in enumerate(
+        outer_gkf.split(np.zeros(n_samples), groups=g_perm)
+    ):
         tr_idx = np.sort(perm[tr_pos])
         va_idx = np.sort(perm[va_pos])
         tr_groups, va_groups = _assert_disjoint_groups(
@@ -155,7 +161,9 @@ def build_nested_group_cv_plan(
                 f"(< inner_splits={cfg.inner_splits})"
             )
 
-        inner_perm = _ordered_group_permutation(g[tr_idx], cfg.random_state + 1000 + outer_idx)
+        inner_perm = _ordered_group_permutation(
+            g[tr_idx], cfg.random_state + 1000 + outer_idx
+        )
         g_in_perm = g[tr_idx][inner_perm]
         inner_gkf = GroupKFold(n_splits=cfg.inner_splits)
         inner_plans: list[InnerFoldPlan] = []
@@ -205,7 +213,9 @@ def build_nested_group_cv_plan(
         )
 
     if sorted(seen_val_indices) != list(range(n_samples)):
-        raise NestedCVAuditError("Outer validation indices do not partition all samples exactly once")
+        raise NestedCVAuditError(
+            "Outer validation indices do not partition all samples exactly once"
+        )
 
     return plans
 
@@ -215,14 +225,27 @@ def run_nested_group_cv(
     y: np.ndarray,
     groups: Sequence[Any],
     model_names: Sequence[str],
-    select_preprocessor: Callable[[np.ndarray, np.ndarray, tuple[InnerFoldPlan, ...]], str],
+    select_preprocessor: Callable[
+        [np.ndarray, np.ndarray, tuple[InnerFoldPlan, ...]], str
+    ],
     select_features: Callable[[np.ndarray, np.ndarray, int, int], list[str]],
-    select_hyperparams: Callable[[str, np.ndarray, np.ndarray, tuple[InnerFoldPlan, ...], list[list[str]], str], dict[str, Any]],
-    predict_inner_oof: Callable[[str, dict[str, Any], np.ndarray, np.ndarray, InnerFoldPlan, list[str], str], np.ndarray],
-    select_ensemble_weights: Callable[[np.ndarray, np.ndarray, Sequence[str]], dict[str, float]],
+    select_hyperparams: Callable[
+        [str, np.ndarray, np.ndarray, tuple[InnerFoldPlan, ...], list[list[str]], str],
+        dict[str, Any],
+    ],
+    predict_inner_oof: Callable[
+        [str, dict[str, Any], np.ndarray, np.ndarray, InnerFoldPlan, list[str], str],
+        np.ndarray,
+    ],
+    select_ensemble_weights: Callable[
+        [np.ndarray, np.ndarray, Sequence[str]], dict[str, float]
+    ],
     fit_calibrator: Callable[[np.ndarray, np.ndarray], dict[str, Any]],
     apply_calibrator: Callable[[np.ndarray, dict[str, Any]], np.ndarray],
-    fit_and_predict_outer: Callable[[str, dict[str, Any], np.ndarray, np.ndarray, np.ndarray, list[str], str], np.ndarray],
+    fit_and_predict_outer: Callable[
+        [str, dict[str, Any], np.ndarray, np.ndarray, np.ndarray, list[str], str],
+        np.ndarray,
+    ],
     global_hyperparams: dict[str, Any] | None = None,
     config: NestedCVConfig | None = None,
 ) -> NestedCVResult:
@@ -239,7 +262,9 @@ def run_nested_group_cv(
     y_arr = np.asarray(y, dtype=np.float64)
     g_arr = np.asarray(groups, dtype=object)
     if len(y_arr) != len(g_arr):
-        raise NestedCVAuditError(f"y length ({len(y_arr)}) != groups length ({len(g_arr)})")
+        raise NestedCVAuditError(
+            f"y length ({len(y_arr)}) != groups length ({len(g_arr)})"
+        )
     if not model_names:
         raise NestedCVAuditError("model_names must be non-empty")
 
@@ -256,7 +281,9 @@ def run_nested_group_cv(
         local_pos = {int(global_i): local_i for local_i, global_i in enumerate(tr_idx)}
 
         # Step 1: isolate outer validation groups
-        _assert_disjoint_groups(g_arr[tr_idx], g_arr[va_idx], f"outer_fold_{plan.outer_fold}")
+        _assert_disjoint_groups(
+            g_arr[tr_idx], g_arr[va_idx], f"outer_fold_{plan.outer_fold}"
+        )
         steps.append("isolate_outer_validation")
 
         # Step 2: select preprocessing exclusively within outer training data
@@ -269,7 +296,14 @@ def run_nested_group_cv(
         for inner in plan.inner_folds:
             ov = len(inner.train_groups & inner.val_groups)
             max_inner_overlap = max(max_inner_overlap, ov)
-            feats = list(select_features(inner.train_indices, y_arr[inner.train_indices], plan.outer_fold, inner.inner_fold))
+            feats = list(
+                select_features(
+                    inner.train_indices,
+                    y_arr[inner.train_indices],
+                    plan.outer_fold,
+                    inner.inner_fold,
+                )
+            )
             if not feats:
                 raise NestedCVAuditError(
                     f"Empty feature list returned for outer={plan.outer_fold}, inner={inner.inner_fold}"
@@ -281,17 +315,34 @@ def run_nested_group_cv(
         chosen_hps: dict[str, dict[str, Any]] = {}
         for mname in model_names:
             hp = dict(
-                select_hyperparams(mname, tr_idx, y_arr[tr_idx], plan.inner_folds, inner_features, chosen_prep)
+                select_hyperparams(
+                    mname,
+                    tr_idx,
+                    y_arr[tr_idx],
+                    plan.inner_folds,
+                    inner_features,
+                    chosen_prep,
+                )
             )
             chosen_hps[mname] = hp
         steps.append("select_hyperparams_inner_cv")
 
         # Step 5: generate inner OOF predictions (outer training rows ONLY)
-        inner_oof_mat = np.full((len(tr_idx), len(model_names)), np.nan, dtype=np.float64)
+        inner_oof_mat = np.full(
+            (len(tr_idx), len(model_names)), np.nan, dtype=np.float64
+        )
         for m_col, mname in enumerate(model_names):
             for inner, feats in zip(plan.inner_folds, inner_features):
                 preds_iva = np.asarray(
-                    predict_inner_oof(mname, chosen_hps[mname], tr_idx, y_arr, inner, feats, chosen_prep),
+                    predict_inner_oof(
+                        mname,
+                        chosen_hps[mname],
+                        tr_idx,
+                        y_arr,
+                        inner,
+                        feats,
+                        chosen_prep,
+                    ),
                     dtype=np.float64,
                 )
                 if len(preds_iva) != len(inner.val_indices):
@@ -300,20 +351,32 @@ def run_nested_group_cv(
                         f"outer={plan.outer_fold} inner={inner.inner_fold}"
                     )
                 if not np.all(np.isfinite(preds_iva)):
-                    raise NestedCVAuditError(f"Non-finite inner OOF predictions for model '{mname}'")
+                    raise NestedCVAuditError(
+                        f"Non-finite inner OOF predictions for model '{mname}'"
+                    )
                 for gi, pred in zip(inner.val_indices, preds_iva):
                     inner_oof_mat[local_pos[int(gi)], m_col] = pred
         if np.isnan(inner_oof_mat).any():
-            raise NestedCVAuditError(f"Outer fold {plan.outer_fold}: incomplete inner OOF matrix")
+            raise NestedCVAuditError(
+                f"Outer fold {plan.outer_fold}: incomplete inner OOF matrix"
+            )
         steps.append("generate_inner_oof")
 
         # Step 6: select ensemble weights using inner OOF predictions only
-        weights = dict(select_ensemble_weights(inner_oof_mat, y_arr[tr_idx], model_names))
+        weights = dict(
+            select_ensemble_weights(inner_oof_mat, y_arr[tr_idx], model_names)
+        )
         if set(weights.keys()) != set(model_names):
-            raise NestedCVAuditError("Ensemble weight keys must exactly match model_names")
+            raise NestedCVAuditError(
+                "Ensemble weight keys must exactly match model_names"
+            )
         w_vec = np.array([float(weights[m]) for m in model_names], dtype=np.float64)
-        if np.any(w_vec < -1e-12) or not np.isclose(float(np.sum(w_vec)), 1.0, atol=1e-6):
-            raise NestedCVAuditError(f"Ensemble weights must be non-negative and sum to 1, got {weights}")
+        if np.any(w_vec < -1e-12) or not np.isclose(
+            float(np.sum(w_vec)), 1.0, atol=1e-6
+        ):
+            raise NestedCVAuditError(
+                f"Ensemble weights must be non-negative and sum to 1, got {weights}"
+            )
         inner_blend = inner_oof_mat @ w_vec
         steps.append("select_ensemble_weights_inner_oof")
 
@@ -328,18 +391,32 @@ def run_nested_group_cv(
         outer_mat = np.full((len(va_idx), len(model_names)), np.nan, dtype=np.float64)
         for m_col, mname in enumerate(model_names):
             p_va = np.asarray(
-                fit_and_predict_outer(mname, chosen_hps[mname], tr_idx, y_arr[tr_idx], va_idx, outer_refit_feats, chosen_prep),
+                fit_and_predict_outer(
+                    mname,
+                    chosen_hps[mname],
+                    tr_idx,
+                    y_arr[tr_idx],
+                    va_idx,
+                    outer_refit_feats,
+                    chosen_prep,
+                ),
                 dtype=np.float64,
             )
             if len(p_va) != len(va_idx) or not np.all(np.isfinite(p_va)):
-                raise NestedCVAuditError(f"Invalid outer predictions for model '{mname}'")
+                raise NestedCVAuditError(
+                    f"Invalid outer predictions for model '{mname}'"
+                )
             outer_mat[:, m_col] = p_va
         steps.append("refit_outer_train_and_predict_val")
 
         outer_blend = outer_mat @ w_vec
-        outer_cal = np.asarray(apply_calibrator(outer_blend, cal_params), dtype=np.float64)
+        outer_cal = np.asarray(
+            apply_calibrator(outer_blend, cal_params), dtype=np.float64
+        )
         if len(outer_cal) != len(va_idx) or not np.all(np.isfinite(outer_cal)):
-            raise NestedCVAuditError(f"Invalid calibrated outer predictions for fold {plan.outer_fold}")
+            raise NestedCVAuditError(
+                f"Invalid calibrated outer predictions for fold {plan.outer_fold}"
+            )
 
         # Step 10: store outer OOF predictions
         outer_oof[va_idx] = outer_cal

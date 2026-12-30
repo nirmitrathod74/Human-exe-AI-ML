@@ -21,9 +21,14 @@ def test_saved_model_reload_and_prediction_bounds():
     p2 = RiskChoicePredictor(model_path=model_path)
 
     req = RiskChoiceRequest(
-        gamble_a=[OutcomePair(probability=0.5, payoff=100.0), OutcomePair(probability=0.5, payoff=0.0)],
+        gamble_a=[
+            OutcomePair(probability=0.5, payoff=100.0),
+            OutcomePair(probability=0.5, payoff=0.0),
+        ],
         gamble_b=[OutcomePair(probability=1.0, payoff=40.0)],
-        context=GambleContext(Feedback=0, Amb=0, Block=1, LotNumB=1, LotShapeB="0", Corr=0.0),
+        context=GambleContext(
+            Feedback=0, Amb=0, Block=1, LotNumB=1, LotShapeB="0", Corr=0.0
+        ),
     )
     r1 = p1.predict_request(req)
     r2 = p2.predict_request(req)

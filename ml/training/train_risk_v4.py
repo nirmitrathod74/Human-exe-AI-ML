@@ -33,15 +33,25 @@ def check_readiness(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
     ds = cfg["dataset"]
     schema = get_v4_schema()
 
-    sel_chk = verify_file_checksum(resolve_ml_path(ds["selections_path"]), ds.get("selections_sha256"))
-    prob_chk = verify_file_checksum(resolve_ml_path(ds["problems_path"]), ds.get("problems_sha256"))
+    sel_chk = verify_file_checksum(
+        resolve_ml_path(ds["selections_path"]), ds.get("selections_sha256")
+    )
+    prob_chk = verify_file_checksum(
+        resolve_ml_path(ds["problems_path"]), ds.get("problems_sha256")
+    )
     schema_ok = (
         verify_schema_checksum(schema)
         and schema.n_features == int(cfg["features"]["n_features"])
         and schema.checksum == cfg["features"]["schema_checksum"]
         and schema.active_for_production is False
     )
-    software_ready = bool(sel_chk["exists"] and sel_chk["checksum_ok"] and prob_chk["exists"] and prob_chk["checksum_ok"] and schema_ok)
+    software_ready = bool(
+        sel_chk["exists"]
+        and sel_chk["checksum_ok"]
+        and prob_chk["exists"]
+        and prob_chk["checksum_ok"]
+        and schema_ok
+    )
 
     return {
         "task": cfg["task_name"],
@@ -104,7 +114,9 @@ def evaluate(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_base_parser("Aggregate Risk Prediction V4 ML Entry Point", DEFAULT_CONFIG)
+    parser = build_base_parser(
+        "Aggregate Risk Prediction V4 ML Entry Point", DEFAULT_CONFIG
+    )
     args = parser.parse_args(argv)
     validate_cli_flags(args)
 

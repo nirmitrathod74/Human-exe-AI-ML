@@ -23,7 +23,9 @@ from src.features.cpc18_temporal import (
 @pytest.fixture(autouse=True)
 def forbid_optimizer(monkeypatch: pytest.MonkeyPatch) -> None:
     def _blocked(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("scipy.optimize.minimize is strictly forbidden in Issue 06.1 tests")
+        raise AssertionError(
+            "scipy.optimize.minimize is strictly forbidden in Issue 06.1 tests"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _blocked)
 
@@ -47,8 +49,21 @@ def _make_synthetic_byprob() -> pd.DataFrame:
     return pd.DataFrame(
         rows,
         columns=[
-            "SubjID", "GameID", "Condition", "Order", "Trial", "block", "Feedback",
-            "B", "Payoff", "Forgone", "Button", "RT", "Apay", "Bpay", "Set",
+            "SubjID",
+            "GameID",
+            "Condition",
+            "Order",
+            "Trial",
+            "block",
+            "Feedback",
+            "B",
+            "Payoff",
+            "Forgone",
+            "Button",
+            "RT",
+            "Apay",
+            "Bpay",
+            "Set",
         ],
     )
 
@@ -99,7 +114,9 @@ def test_hidden_feedback_excluded_and_exact_hand_calculated_history() -> None:
     assert math.isclose(f.loc[3, "prev_displayed_payoff_game"], 10.0, abs_tol=1e-12)
     assert math.isclose(f.loc[3, "prev_displayed_forgone_game"], 2.0, abs_tol=1e-12)
     assert math.isclose(f.loc[3, "prev_displayed_loss_game"], 0.0, abs_tol=1e-12)
-    assert math.isclose(f.loc[3, "hist_displayed_payoff_mean_game"], 10.0, abs_tol=1e-12)
+    assert math.isclose(
+        f.loc[3, "hist_displayed_payoff_mean_game"], 10.0, abs_tol=1e-12
+    )
     # Prior choices [1, 0, 1] -> mean 2/3, switches [1, 1] -> mean 1.0
     assert math.isclose(f.loc[3, "hist_choice_b_rate_game"], 2.0 / 3.0, abs_tol=1e-12)
     assert math.isclose(f.loc[3, "hist_choice_switch_rate_game"], 1.0, abs_tol=1e-12)
@@ -110,7 +127,9 @@ def test_hidden_feedback_excluded_and_exact_hand_calculated_history() -> None:
     # roll5 choice B rate uses [1, 0, 1, 0, 0] -> 2/5
     assert math.isclose(f.loc[5, "roll5_choice_b_rate_game"], 2.0 / 5.0, abs_tol=1e-12)
     # Displayed payoffs before Trial 6 are [10, -5, 20] -> mean = 25/3
-    assert math.isclose(f.loc[5, "hist_displayed_payoff_mean_game"], 25.0 / 3.0, abs_tol=1e-12)
+    assert math.isclose(
+        f.loc[5, "hist_displayed_payoff_mean_game"], 25.0 / 3.0, abs_tol=1e-12
+    )
     assert math.isclose(f.loc[5, "prev_displayed_payoff_game"], 20.0, abs_tol=1e-12)
 
     # Row 6 (Subj 1, Game 2, Trial 1): within-game resets, across-game retains Game 1 history!
@@ -154,7 +173,18 @@ def test_byfb_chronology_places_all_nofb_before_all_fb() -> None:
     ]
     df = pd.DataFrame(
         rows,
-        columns=["SubjID", "GameID", "Condition", "Order", "Trial", "block", "Feedback", "B", "Payoff", "Forgone"],
+        columns=[
+            "SubjID",
+            "GameID",
+            "Condition",
+            "Order",
+            "Trial",
+            "block",
+            "Feedback",
+            "B",
+            "Payoff",
+            "Forgone",
+        ],
     )
     ordered = assign_chronology(df)
     assert ordered["Feedback"].tolist() == [0, 0, 1, 1]
@@ -166,7 +196,9 @@ def test_byfb_chronology_places_all_nofb_before_all_fb() -> None:
     assert np.isnan(res.features.loc[1, "prev_displayed_payoff_subj"])
     assert res.features.loc[1, "prev_choice_b_subj"] == 0.0
     # At chrono_step=4 (Game 2, Trial 6, FB=1), prior trial is Game 1 Trial 6 (FB=1, payoff 50)!
-    assert math.isclose(res.features.loc[3, "prev_displayed_payoff_subj"], 50.0, abs_tol=1e-12)
+    assert math.isclose(
+        res.features.loc[3, "prev_displayed_payoff_subj"], 50.0, abs_tol=1e-12
+    )
 
 
 def test_duplicate_chronology_and_partition_filter() -> None:
@@ -176,9 +208,13 @@ def test_duplicate_chronology_and_partition_filter() -> None:
         assign_chronology(dup_df)
 
     manifest = pd.DataFrame({"SubjID": [1, 2], "partition": ["train", "test"]})
-    tr_only = filter_by_partition(df, "train", manifest_df=manifest, enforce_official_counts=False)
+    tr_only = filter_by_partition(
+        df, "train", manifest_df=manifest, enforce_official_counts=False
+    )
     assert set(tr_only["SubjID"].unique()) == {1}
 
     bad_manifest = pd.DataFrame({"SubjID": [1, 1], "partition": ["train", "test"]})
     with pytest.raises(TemporalPipelineError, match="Duplicate SubjID"):
-        filter_by_partition(df, "train", manifest_df=bad_manifest, enforce_official_counts=False)
+        filter_by_partition(
+            df, "train", manifest_df=bad_manifest, enforce_official_counts=False
+        )

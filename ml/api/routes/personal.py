@@ -27,16 +27,24 @@ from src.models.personalized_choice import MODEL_STATUS_NO_DATA
 from src.observability import METRICS, log_audit_event, redact_text
 
 
-def _db_unavailable(detail: str = "Persistent database is unavailable.") -> HTTPException:
+def _db_unavailable(
+    detail: str = "Persistent database is unavailable.",
+) -> HTTPException:
     return HTTPException(status_code=503, detail=detail)
 
 
-def build_personal_router(get_personalization_service: Callable[..., PersistentPersonalizationService]) -> APIRouter:
+def build_personal_router(
+    get_personalization_service: Callable[..., PersistentPersonalizationService],
+) -> APIRouter:
     router = APIRouter(tags=["personalization"])
     AuthUserId = Annotated[str, Depends(get_authenticated_user_id)]
-    PersonalSvc = Annotated[PersistentPersonalizationService, Depends(get_personalization_service)]
+    PersonalSvc = Annotated[
+        PersistentPersonalizationService, Depends(get_personalization_service)
+    ]
 
-    @router.post("/v1/predict/personalized-choice", response_model=PersonalizedChoiceResponse)
+    @router.post(
+        "/v1/predict/personalized-choice", response_model=PersonalizedChoiceResponse
+    )
     def predict_personalized_choice(
         req: PersonalizedChoiceRequest,
         uid: AuthUserId,
@@ -50,7 +58,9 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
                 level="WARNING",
                 reason="cross_user_prediction_blocked",
             )
-            raise HTTPException(status_code=403, detail="Forbidden: cannot predict for another user.")
+            raise HTTPException(
+                status_code=403, detail="Forbidden: cannot predict for another user."
+            )
         try:
             result = service.predict(
                 uid=uid,
@@ -63,7 +73,9 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
                 score_choose_b=result["score_choose_b"],
                 score_choose_a=result["score_choose_a"],
                 output_type=result["output_type"],
-                status=MODEL_STATUS_NO_DATA if result["evidence_count"] == 0 else result["cold_start_state"],
+                status=MODEL_STATUS_NO_DATA
+                if result["evidence_count"] == 0
+                else result["cold_start_state"],
                 evidence_count=result["evidence_count"],
                 model_version=result["active_version"],
                 missing_dimensions=result["missing_dimensions"],
@@ -73,8 +85,15 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
                 ),
             )
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=redact_text(str(exc), max_len=160)) from exc
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+            raise HTTPException(
+                status_code=422, detail=redact_text(str(exc), max_len=160)
+            ) from exc
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -87,8 +106,15 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
         try:
             return service.update_preferences(uid, req.stated_weights)
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=redact_text(str(exc), max_len=160)) from exc
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+            raise HTTPException(
+                status_code=422, detail=redact_text(str(exc), max_len=160)
+            ) from exc
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -99,7 +125,12 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     ) -> dict[str, Any]:
         try:
             return service.get_consent(uid)
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -119,7 +150,12 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
                 consent_version=req.consent_version,
             )
             any_granted = any(
-                (req.profile_storage, req.personal_training, req.shared_training, req.behavioural_analysis)
+                (
+                    req.profile_storage,
+                    req.personal_training,
+                    req.shared_training,
+                    req.behavioural_analysis,
+                )
             )
             log_audit_event(
                 "consent_granted" if any_granted else "consent_withdrawn",
@@ -127,7 +163,12 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
                 component="consent",
             )
             return res
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -151,14 +192,25 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
             )
             if res.get("duplicate"):
                 METRICS.record_db_event("concurrency_conflict")
-                raise HTTPException(status_code=409, detail="Duplicate decision_id ignored.")
+                raise HTTPException(
+                    status_code=409, detail="Duplicate decision_id ignored."
+                )
             return res
         except ConcurrencyConflictError as exc:
             METRICS.record_db_event("concurrency_conflict")
-            raise HTTPException(status_code=409, detail="Concurrent update conflict; please retry.") from exc
+            raise HTTPException(
+                status_code=409, detail="Concurrent update conflict; please retry."
+            ) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=redact_text(str(exc), max_len=160)) from exc
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+            raise HTTPException(
+                status_code=422, detail=redact_text(str(exc), max_len=160)
+            ) from exc
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -181,8 +233,15 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
             return res
         except ConcurrencyConflictError as exc:
             METRICS.record_db_event("concurrency_conflict")
-            raise HTTPException(status_code=409, detail="Concurrent update conflict; please retry.") from exc
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+            raise HTTPException(
+                status_code=409, detail="Concurrent update conflict; please retry."
+            ) from exc
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -213,7 +272,12 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
                     for d in page
                 ],
             }
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -224,7 +288,12 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     ) -> dict[str, Any]:
         try:
             return service.get_status(uid)
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -235,7 +304,12 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     ) -> dict[str, Any]:
         try:
             return {"pseudonymous_user_id": uid, "versions": service.get_versions(uid)}
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -248,9 +322,19 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
         try:
             ok = service.rollback_user(uid, req.target_version)
             if not ok:
-                raise HTTPException(status_code=404, detail="Target model version not found.")
-            return {"rolled_back": True, "active_version": service.get_status(uid)["active_version"]}
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+                raise HTTPException(
+                    status_code=404, detail="Target model version not found."
+                )
+            return {
+                "rolled_back": True,
+                "active_version": service.get_status(uid)["active_version"],
+            }
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 
@@ -261,9 +345,16 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     ) -> dict[str, Any]:
         try:
             res = service.delete_user_data(uid)
-            log_audit_event("user_data_deleted", outcome="success", component="personalization")
+            log_audit_event(
+                "user_data_deleted", outcome="success", component="personalization"
+            )
             return res
-        except (OperationalError, InterfaceError, SATimeoutError, DisconnectionError) as exc:
+        except (
+            OperationalError,
+            InterfaceError,
+            SATimeoutError,
+            DisconnectionError,
+        ) as exc:
             METRICS.record_db_event("connectivity_failure")
             raise _db_unavailable() from exc
 

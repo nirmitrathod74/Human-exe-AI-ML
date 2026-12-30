@@ -25,40 +25,95 @@ logger = get_logger("human_exe_ml.tune")
 optuna.logging.set_verbosity(optuna.logging.WARNING)
 
 
-def _suggest_params(trial: optuna.Trial, model_name: str, spaces: dict[str, Any]) -> dict[str, Any]:
+def _suggest_params(
+    trial: optuna.Trial, model_name: str, spaces: dict[str, Any]
+) -> dict[str, Any]:
     """Sample hyperparameters from the configured Optuna search space."""
     sp = spaces[model_name]
     if model_name == "xgboost":
         return {
-            "n_estimators": trial.suggest_int("n_estimators", sp["n_estimators"][0], sp["n_estimators"][1]),
-            "max_depth": trial.suggest_int("max_depth", sp["max_depth"][0], sp["max_depth"][1]),
-            "learning_rate": trial.suggest_float("learning_rate", sp["learning_rate"][0], sp["learning_rate"][1], log=True),
-            "subsample": trial.suggest_float("subsample", sp["subsample"][0], sp["subsample"][1]),
-            "colsample_bytree": trial.suggest_float("colsample_bytree", sp["colsample_bytree"][0], sp["colsample_bytree"][1]),
-            "min_child_weight": trial.suggest_int("min_child_weight", sp["min_child_weight"][0], sp["min_child_weight"][1]),
-            "reg_alpha": trial.suggest_float("reg_alpha", sp["reg_alpha"][0], sp["reg_alpha"][1], log=True),
-            "reg_lambda": trial.suggest_float("reg_lambda", sp["reg_lambda"][0], sp["reg_lambda"][1], log=True),
+            "n_estimators": trial.suggest_int(
+                "n_estimators", sp["n_estimators"][0], sp["n_estimators"][1]
+            ),
+            "max_depth": trial.suggest_int(
+                "max_depth", sp["max_depth"][0], sp["max_depth"][1]
+            ),
+            "learning_rate": trial.suggest_float(
+                "learning_rate",
+                sp["learning_rate"][0],
+                sp["learning_rate"][1],
+                log=True,
+            ),
+            "subsample": trial.suggest_float(
+                "subsample", sp["subsample"][0], sp["subsample"][1]
+            ),
+            "colsample_bytree": trial.suggest_float(
+                "colsample_bytree", sp["colsample_bytree"][0], sp["colsample_bytree"][1]
+            ),
+            "min_child_weight": trial.suggest_int(
+                "min_child_weight", sp["min_child_weight"][0], sp["min_child_weight"][1]
+            ),
+            "reg_alpha": trial.suggest_float(
+                "reg_alpha", sp["reg_alpha"][0], sp["reg_alpha"][1], log=True
+            ),
+            "reg_lambda": trial.suggest_float(
+                "reg_lambda", sp["reg_lambda"][0], sp["reg_lambda"][1], log=True
+            ),
         }
     if model_name == "lightgbm":
         return {
-            "num_leaves": trial.suggest_int("num_leaves", sp["num_leaves"][0], sp["num_leaves"][1]),
-            "max_depth": trial.suggest_int("max_depth", sp["max_depth"][0], sp["max_depth"][1]),
-            "learning_rate": trial.suggest_float("learning_rate", sp["learning_rate"][0], sp["learning_rate"][1], log=True),
-            "n_estimators": trial.suggest_int("n_estimators", sp["n_estimators"][0], sp["n_estimators"][1]),
-            "min_child_samples": trial.suggest_int("min_child_samples", sp["min_child_samples"][0], sp["min_child_samples"][1]),
-            "subsample": trial.suggest_float("subsample", sp["subsample"][0], sp["subsample"][1]),
+            "num_leaves": trial.suggest_int(
+                "num_leaves", sp["num_leaves"][0], sp["num_leaves"][1]
+            ),
+            "max_depth": trial.suggest_int(
+                "max_depth", sp["max_depth"][0], sp["max_depth"][1]
+            ),
+            "learning_rate": trial.suggest_float(
+                "learning_rate",
+                sp["learning_rate"][0],
+                sp["learning_rate"][1],
+                log=True,
+            ),
+            "n_estimators": trial.suggest_int(
+                "n_estimators", sp["n_estimators"][0], sp["n_estimators"][1]
+            ),
+            "min_child_samples": trial.suggest_int(
+                "min_child_samples",
+                sp["min_child_samples"][0],
+                sp["min_child_samples"][1],
+            ),
+            "subsample": trial.suggest_float(
+                "subsample", sp["subsample"][0], sp["subsample"][1]
+            ),
             "subsample_freq": 1,
-            "colsample_bytree": trial.suggest_float("colsample_bytree", sp["colsample_bytree"][0], sp["colsample_bytree"][1]),
-            "reg_alpha": trial.suggest_float("reg_alpha", sp["reg_alpha"][0], sp["reg_alpha"][1], log=True),
-            "reg_lambda": trial.suggest_float("reg_lambda", sp["reg_lambda"][0], sp["reg_lambda"][1], log=True),
+            "colsample_bytree": trial.suggest_float(
+                "colsample_bytree", sp["colsample_bytree"][0], sp["colsample_bytree"][1]
+            ),
+            "reg_alpha": trial.suggest_float(
+                "reg_alpha", sp["reg_alpha"][0], sp["reg_alpha"][1], log=True
+            ),
+            "reg_lambda": trial.suggest_float(
+                "reg_lambda", sp["reg_lambda"][0], sp["reg_lambda"][1], log=True
+            ),
         }
     if model_name == "catboost":
         return {
-            "iterations": trial.suggest_int("iterations", sp["iterations"][0], sp["iterations"][1]),
+            "iterations": trial.suggest_int(
+                "iterations", sp["iterations"][0], sp["iterations"][1]
+            ),
             "depth": trial.suggest_int("depth", sp["depth"][0], sp["depth"][1]),
-            "learning_rate": trial.suggest_float("learning_rate", sp["learning_rate"][0], sp["learning_rate"][1], log=True),
-            "l2_leaf_reg": trial.suggest_float("l2_leaf_reg", sp["l2_leaf_reg"][0], sp["l2_leaf_reg"][1]),
-            "random_strength": trial.suggest_float("random_strength", sp["random_strength"][0], sp["random_strength"][1]),
+            "learning_rate": trial.suggest_float(
+                "learning_rate",
+                sp["learning_rate"][0],
+                sp["learning_rate"][1],
+                log=True,
+            ),
+            "l2_leaf_reg": trial.suggest_float(
+                "l2_leaf_reg", sp["l2_leaf_reg"][0], sp["l2_leaf_reg"][1]
+            ),
+            "random_strength": trial.suggest_float(
+                "random_strength", sp["random_strength"][0], sp["random_strength"][1]
+            ),
         }
     raise ValueError(f"Unsupported tunable model family: {model_name!r}")
 
@@ -77,7 +132,9 @@ def tune_top_models(
     tr_cfg = load_yaml(training_config_path)
     seed = int(opt_cfg["seed"])
     set_global_seed(seed)
-    n_jobs = get_safe_cpu_threads(int(tr_cfg["max_cpu_threads"]), int(tr_cfg["reserve_cpu_threads"]))
+    n_jobs = get_safe_cpu_threads(
+        int(tr_cfg["max_cpu_threads"]), int(tr_cfg["reserve_cpu_threads"])
+    )
 
     storage_path = resolve_path(opt_cfg["storage_path"])
     storage_path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,12 +142,17 @@ def tune_top_models(
 
     tunable_families = ["xgboost", "lightgbm", "catboost"]
     valid_comp = comparison_df[
-        (comparison_df["status"] == "ok") & (comparison_df["model_name"].isin(tunable_families))
+        (comparison_df["status"] == "ok")
+        & (comparison_df["model_name"].isin(tunable_families))
     ].sort_values("cv_rmse_mean", ascending=True)
 
     top_k = int(opt_cfg["top_k_families"])
     selected_families = valid_comp["model_name"].head(top_k).tolist()
-    logger.info("Selected top-%d model families for Optuna tuning: %s", len(selected_families), selected_families)
+    logger.info(
+        "Selected top-%d model families for Optuna tuning: %s",
+        len(selected_families),
+        selected_families,
+    )
 
     train_df = full_df[full_df["split"] == "train"].reset_index(drop=True)
     X_train = sanitize_feature_frame(train_df, feature_cols)
@@ -100,8 +162,16 @@ def tune_top_models(
     num_cols, cat_cols = split_feature_columns(feature_cols)
 
     # Use 3 folds inside tuning if requested for faster iterations, or full 5 folds
-    n_trials_target = int(n_trials_override if n_trials_override is not None else opt_cfg["n_trials_per_family"])
-    timeout_sec = int(timeout_override if timeout_override is not None else opt_cfg["timeout_seconds_per_family"])
+    n_trials_target = int(
+        n_trials_override
+        if n_trials_override is not None
+        else opt_cfg["n_trials_per_family"]
+    )
+    timeout_sec = int(
+        timeout_override
+        if timeout_override is not None
+        else opt_cfg["timeout_seconds_per_family"]
+    )
 
     best_params_all: dict[str, dict[str, Any]] = {}
     tuned_oof: dict[str, np.ndarray] = {}
@@ -120,14 +190,21 @@ def tune_top_models(
             load_if_exists=True,
         )
 
-        already_done = sum(1 for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE)
+        already_done = sum(
+            1 for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE
+        )
         remaining = max(0, n_trials_target - already_done)
         logger.info(
             "Tuning %s (study=%s): %d completed already, running %d new trials (timeout=%ds)...",
-            model_name, study_name, already_done, remaining, timeout_sec,
+            model_name,
+            study_name,
+            already_done,
+            remaining,
+            timeout_sec,
         )
 
         if remaining > 0:
+
             def objective(trial: optuna.Trial, _model_name: str = model_name) -> float:
                 params = _suggest_params(trial, _model_name, opt_cfg["search_spaces"])
                 fold_rmses: list[float] = []
@@ -152,8 +229,18 @@ def tune_top_models(
                 return float(np.mean(fold_rmses))
 
             t0 = time.perf_counter()
-            study.optimize(objective, n_trials=remaining, timeout=timeout_sec, show_progress_bar=False)
-            logger.info("Finished tuning %s in %.1fs. Best CV RMSE=%.5f", model_name, time.perf_counter() - t0, study.best_value)
+            study.optimize(
+                objective,
+                n_trials=remaining,
+                timeout=timeout_sec,
+                show_progress_bar=False,
+            )
+            logger.info(
+                "Finished tuning %s in %.1fs. Best CV RMSE=%.5f",
+                model_name,
+                time.perf_counter() - t0,
+                study.best_value,
+            )
 
         best_p = dict(study.best_params)
         if model_name == "lightgbm":
@@ -161,19 +248,23 @@ def tune_top_models(
         best_params_all[model_name] = {
             "best_cv_rmse": float(study.best_value),
             "n_trials_total": len(study.trials),
-            "n_trials_complete": sum(1 for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE),
+            "n_trials_complete": sum(
+                1 for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE
+            ),
             "best_params": best_p,
         }
 
         for t in study.trials:
-            trial_records.append({
-                "model_name": model_name,
-                "trial_number": t.number,
-                "state": t.state.name,
-                "cv_rmse": t.value,
-                "duration_sec": t.duration.total_seconds() if t.duration else None,
-                "params_json": str(t.params),
-            })
+            trial_records.append(
+                {
+                    "model_name": model_name,
+                    "trial_number": t.number,
+                    "state": t.state.name,
+                    "cv_rmse": t.value,
+                    "duration_sec": t.duration.total_seconds() if t.duration else None,
+                    "params_json": str(t.params),
+                }
+            )
 
         # Compute clean OOF predictions for the best tuned params
         oof = np.zeros(len(y_train), dtype=np.float64)

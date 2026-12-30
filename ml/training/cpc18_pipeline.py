@@ -147,7 +147,9 @@ def _ece(y_true: np.ndarray, y_prob: np.ndarray, n_bins: int = 15) -> float:
     for lo, hi in itertools.pairwise(edges):
         mask = (p >= lo) & (p < hi if hi < 1.0 else p <= hi)
         if np.any(mask):
-            ece += (float(np.sum(mask)) / n) * abs(float(np.mean(p[mask])) - float(np.mean(y[mask])))
+            ece += (float(np.sum(mask)) / n) * abs(
+                float(np.mean(p[mask])) - float(np.mean(y[mask]))
+            )
     return float(ece)
 
 
@@ -168,12 +170,18 @@ def compute_all_metrics(
     brier = float(brier_score_loss(y, p))
     ece = _ece(y, p)
     acc = float(accuracy_score(y, pred))
-    bacc = float(balanced_accuracy_score(y, pred)) if len(np.unique(y)) == 2 else float("nan")
+    bacc = (
+        float(balanced_accuracy_score(y, pred))
+        if len(np.unique(y)) == 2
+        else float("nan")
+    )
     prec = float(precision_score(y, pred, zero_division=0))
     rec = float(recall_score(y, pred, zero_division=0))
     f1 = float(f1_score(y, pred, zero_division=0))
     auc = float(roc_auc_score(y, p)) if len(np.unique(y)) == 2 else float("nan")
-    pr_auc = float(average_precision_score(y, p)) if len(np.unique(y)) == 2 else float("nan")
+    pr_auc = (
+        float(average_precision_score(y, p)) if len(np.unique(y)) == 2 else float("nan")
+    )
 
     out: dict[str, Any] = {
         "n": int(n),
@@ -215,9 +223,20 @@ def compute_all_metrics(
 def _fast_context_features(ordered: pd.DataFrame) -> pd.DataFrame:
     """Compute exact CPC18 context features on unique (game_params, Feedback, block) tuples."""
     key_cols = [
-        "Ha", "pHa", "La", "LotShapeA", "LotNumA",
-        "Hb", "pHb", "Lb", "LotShapeB", "LotNumB",
-        "Amb", "Corr", "Feedback", "block",
+        "Ha",
+        "pHa",
+        "La",
+        "LotShapeA",
+        "LotNumA",
+        "Hb",
+        "pHb",
+        "Lb",
+        "LotShapeB",
+        "LotNumB",
+        "Amb",
+        "Corr",
+        "Feedback",
+        "block",
     ]
     uniq = ordered[key_cols].drop_duplicates().reset_index(drop=True)
     ctx_rows = [compute_cpc18_context_row(r) for r in uniq.to_dict(orient="records")]
@@ -231,12 +250,22 @@ def stage_prepare_cache(force: bool = False) -> dict[str, Any]:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     meta_path = CACHE_DIR / "cache_meta.json"
     if not force and meta_path.exists():
-        cache_chk = validate_cache_readonly(ML_ROOT, exp_dir=EXP_DIR, expected_raw_sha=EXPECTED_RAW_SHA256)
+        cache_chk = validate_cache_readonly(
+            ML_ROOT, exp_dir=EXP_DIR, expected_raw_sha=EXPECTED_RAW_SHA256
+        )
         if cache_chk["valid"]:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            _log_status("prepare_cache", "SKIPPED_VERIFIED_CACHE", f"rows={meta['total_rows']}, sha_ok=True")
+            _log_status(
+                "prepare_cache",
+                "SKIPPED_VERIFIED_CACHE",
+                f"rows={meta['total_rows']}, sha_ok=True",
+            )
             return meta
-        _log_status("prepare_cache", "INVALIDATED_CACHE", f"rebuilding due to: {cache_chk['errors']}")
+        _log_status(
+            "prepare_cache",
+            "INVALIDATED_CACHE",
+            f"rebuilding due to: {cache_chk['errors']}",
+        )
 
     t0 = time.perf_counter()
     raw_sha = _sha256(RAW_CSV)
@@ -269,7 +298,9 @@ def stage_prepare_cache(force: bool = False) -> dict[str, Any]:
 
     # Run explicit leakage perturbation tests on a small TRAIN-only slice (2 users)
     sample_users = sorted(tr_u)[:2]
-    sample_df = ordered[ordered["SubjID"].isin(sample_users)].copy().reset_index(drop=True)
+    sample_df = (
+        ordered[ordered["SubjID"].isin(sample_users)].copy().reset_index(drop=True)
+    )
     res_orig = build_cpc18_combined_features(sample_df, mode="CONTEXT_PLUS_HISTORY")
 
     # Future outcome perturbation: flip last 50 trials of first sample user
@@ -320,17 +351,27 @@ def stage_prepare_cache(force: bool = False) -> dict[str, Any]:
     )
 
     # Build full 694,500-row features cleanly in float32
-    _log_status("prepare_cache", "RUNNING", "building context + temporal + extended features")
+    _log_status(
+        "prepare_cache", "RUNNING", "building context + temporal + extended features"
+    )
     ctx_df = _fast_context_features(ordered)
     temp_res = build_cpc18_temporal_features(ordered, include_predecision_context=False)
     temp_df = temp_res.features.astype(np.float32)
 
     cold_df = pd.DataFrame(
         {
-            "has_prior_game_obs": (temp_df["prior_trial_count_game"] > 0.0).astype(np.float32),
-            "has_prior_subj_obs": (temp_df["prior_trial_count_subj"] > 0.0).astype(np.float32),
-            "has_prior_game_feedback": temp_df["hist_displayed_payoff_mean_game"].notna().astype(np.float32),
-            "has_prior_subj_feedback": temp_df["hist_displayed_payoff_mean_subj"].notna().astype(np.float32),
+            "has_prior_game_obs": (temp_df["prior_trial_count_game"] > 0.0).astype(
+                np.float32
+            ),
+            "has_prior_subj_obs": (temp_df["prior_trial_count_subj"] > 0.0).astype(
+                np.float32
+            ),
+            "has_prior_game_feedback": temp_df["hist_displayed_payoff_mean_game"]
+            .notna()
+            .astype(np.float32),
+            "has_prior_subj_feedback": temp_df["hist_displayed_payoff_mean_subj"]
+            .notna()
+            .astype(np.float32),
         }
     )
     ext_df = compute_cpc18_extended_features(ordered, ctx_df, alpha=1.0, beta=1.0)
@@ -342,12 +383,27 @@ def stage_prepare_cache(force: bool = False) -> dict[str, Any]:
     all110_cols = core93_cols + ext_cols
 
     # Assert zero leakage
-    assert not (set(all110_cols) & (set(FORBIDDEN_CURRENT_TRIAL_COLS) | set(IDENTIFIER_COLS)))
+    assert not (
+        set(all110_cols) & (set(FORBIDDEN_CURRENT_TRIAL_COLS) | set(IDENTIFIER_COLS))
+    )
     assert len(context_cols) == 41
     assert len(history_cols) == 52
     assert len(core93_cols) == 93
 
-    audit = ordered[["SubjID", "GameID", "Condition", "Order", "Trial", "block", "Feedback", "Amb", "B", "partition"]].copy()
+    audit = ordered[
+        [
+            "SubjID",
+            "GameID",
+            "Condition",
+            "Order",
+            "Trial",
+            "block",
+            "Feedback",
+            "Amb",
+            "B",
+            "partition",
+        ]
+    ].copy()
     audit["B"] = audit["B"].astype(np.int8)
     audit["SubjID"] = audit["SubjID"].astype(np.int32)
     audit["GameID"] = audit["GameID"].astype(np.int16)
@@ -357,14 +413,22 @@ def stage_prepare_cache(force: bool = False) -> dict[str, Any]:
     audit["Feedback"] = audit["Feedback"].astype(np.int8)
     audit["Amb"] = audit["Amb"].astype(np.int8)
 
-    full = pd.concat([audit.reset_index(drop=True), ctx_df, temp_df, cold_df, ext_df], axis=1)
+    full = pd.concat(
+        [audit.reset_index(drop=True), ctx_df, temp_df, cold_df, ext_df], axis=1
+    )
     del ordered, ctx_df, temp_df, cold_df, ext_df, audit
     gc.collect()
 
-    train_games = sorted(full.loc[full["partition"] == "train", "GameID"].unique().tolist())
+    train_games = sorted(
+        full.loc[full["partition"] == "train", "GameID"].unique().tolist()
+    )
 
     for part_name in ("train", "val", "test"):
-        sub = full[full["partition"] == part_name].drop(columns=["partition"]).reset_index(drop=True)
+        sub = (
+            full[full["partition"] == part_name]
+            .drop(columns=["partition"])
+            .reset_index(drop=True)
+        )
         sub.to_parquet(CACHE_DIR / f"{part_name}.parquet", index=False)
         del sub
         gc.collect()
@@ -384,12 +448,46 @@ def stage_prepare_cache(force: bool = False) -> dict[str, Any]:
         "core93_cols": core93_cols,
         "extended_only_cols": ext_cols,
         "all_feature_cols": all110_cols,
-        "within_game_hist_cols": [c for c in history_cols if c.endswith("_game") or c in ("trial_position", "game_order", "experimental_block", "feedback_available", "chrono_phase", "chrono_step", "has_prior_game_obs", "has_prior_game_feedback")],
-        "cross_game_hist_cols": [c for c in history_cols if c.endswith("_subj") or c in ("trial_position", "game_order", "experimental_block", "feedback_available", "chrono_phase", "chrono_step", "has_prior_subj_obs", "has_prior_subj_feedback")],
+        "within_game_hist_cols": [
+            c
+            for c in history_cols
+            if c.endswith("_game")
+            or c
+            in (
+                "trial_position",
+                "game_order",
+                "experimental_block",
+                "feedback_available",
+                "chrono_phase",
+                "chrono_step",
+                "has_prior_game_obs",
+                "has_prior_game_feedback",
+            )
+        ],
+        "cross_game_hist_cols": [
+            c
+            for c in history_cols
+            if c.endswith("_subj")
+            or c
+            in (
+                "trial_position",
+                "game_order",
+                "experimental_block",
+                "feedback_available",
+                "chrono_phase",
+                "chrono_step",
+                "has_prior_subj_obs",
+                "has_prior_subj_feedback",
+            )
+        ],
         "build_time_sec": round(time.perf_counter() - t0, 2),
     }
     _atomic_json(meta_path, meta)
-    _log_status("prepare_cache", "COMPLETED", f"694500 rows cached in {meta['build_time_sec']}s; context={len(context_cols)}, hist={len(history_cols)}, ext={len(ext_cols)}")
+    _log_status(
+        "prepare_cache",
+        "COMPLETED",
+        f"694500 rows cached in {meta['build_time_sec']}s; context={len(context_cols)}, hist={len(history_cols)}, ext={len(ext_cols)}",
+    )
     return meta
 
 
@@ -409,16 +507,29 @@ def _load_preds(name: str) -> np.ndarray | None:
 
 def _make_linear_pipe(C: float = 1.0, penalty: str = "l2") -> Pipeline:
     if penalty == "l2":
-        clf = LogisticRegression(C=C, max_iter=500, solver="lbfgs", random_state=RANDOM_SEED)
+        clf = LogisticRegression(
+            C=C, max_iter=500, solver="lbfgs", random_state=RANDOM_SEED
+        )
     elif penalty == "l1":
-        clf = LogisticRegression(C=C, penalty="l1", max_iter=300, solver="saga", random_state=RANDOM_SEED)
+        clf = LogisticRegression(
+            C=C, penalty="l1", max_iter=300, solver="saga", random_state=RANDOM_SEED
+        )
     else:
-        clf = LogisticRegression(C=C, penalty="elasticnet", l1_ratio=0.5, max_iter=300, solver="saga", random_state=RANDOM_SEED)
-    return Pipeline([
-        ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
-        ("scaler", StandardScaler()),
-        ("clf", clf),
-    ])
+        clf = LogisticRegression(
+            C=C,
+            penalty="elasticnet",
+            l1_ratio=0.5,
+            max_iter=300,
+            solver="saga",
+            random_state=RANDOM_SEED,
+        )
+    return Pipeline(
+        [
+            ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
+            ("scaler", StandardScaler()),
+            ("clf", clf),
+        ]
+    )
 
 
 # ------------------------------------------------------------------
@@ -426,12 +537,25 @@ def _make_linear_pipe(C: float = 1.0, penalty: str = "l2") -> Pipeline:
 # ------------------------------------------------------------------
 def stage_baselines(meta: dict[str, Any], force: bool = False) -> pd.DataFrame:
     base_csv = REP_DIR / "BASELINE_COMPARISON.csv"
-    if not force and base_csv.exists() and all((CKPT_DIR / f"val_pred_{n}.npy").exists() for n in EXPECTED_BASELINE_PREDS):
+    if (
+        not force
+        and base_csv.exists()
+        and all(
+            (CKPT_DIR / f"val_pred_{n}.npy").exists() for n in EXPECTED_BASELINE_PREDS
+        )
+    ):
         from src.recovery.integrity import validate_prediction_npy
 
-        if all(validate_prediction_npy(CKPT_DIR / f"val_pred_{n}.npy", expected_len=meta["val_rows"])["valid"] for n in EXPECTED_BASELINE_PREDS):
+        if all(
+            validate_prediction_npy(
+                CKPT_DIR / f"val_pred_{n}.npy", expected_len=meta["val_rows"]
+            )["valid"]
+            for n in EXPECTED_BASELINE_PREDS
+        ):
             df_b = pd.read_csv(base_csv)
-            _log_status("baselines", "SKIPPED_VERIFIED", f"best={df_b.iloc[0]['baseline']}")
+            _log_status(
+                "baselines", "SKIPPED_VERIFIED", f"best={df_b.iloc[0]['baseline']}"
+            )
             return df_b
 
     tr_y = _load_split("train", ["B"])["B"].to_numpy(dtype=np.int32)
@@ -439,28 +563,57 @@ def stage_baselines(meta: dict[str, Any], force: bool = False) -> pd.DataFrame:
     maj_class = 1.0 if global_rate >= 0.5 else 0.0
     del tr_y
 
-    va = _load_split("val", ["SubjID", "B", "prev_choice_b_game", "prev_choice_b_subj", "smoothed_choice_b_rate_game", "smoothed_choice_b_rate_subj", "ev_diff", "amb"])
+    va = _load_split(
+        "val",
+        [
+            "SubjID",
+            "B",
+            "prev_choice_b_game",
+            "prev_choice_b_subj",
+            "smoothed_choice_b_rate_game",
+            "smoothed_choice_b_rate_subj",
+            "ev_diff",
+            "amb",
+        ],
+    )
     y_va = va["B"].to_numpy(dtype=np.int32)
     u_va = va["SubjID"].to_numpy()
 
     # Baseline 6: Participant-visible EV heuristic (fitted temperature on train-only logic: p=0.7 if ev_diff>0, 0.3 if <0, global_rate if hidden/tie)
     ev_d = va["ev_diff"].to_numpy(dtype=np.float64)
     amb = va["amb"].to_numpy(dtype=np.float64)
-    p_ev = np.where((amb == 0) & np.isfinite(ev_d) & (ev_d > 0), 0.70,
-           np.where((amb == 0) & np.isfinite(ev_d) & (ev_d < 0), 0.30, global_rate))
+    p_ev = np.where(
+        (amb == 0) & np.isfinite(ev_d) & (ev_d > 0),
+        0.70,
+        np.where((amb == 0) & np.isfinite(ev_d) & (ev_d < 0), 0.30, global_rate),
+    )
 
-    p_prev_game = np.where(np.isfinite(va["prev_choice_b_game"].to_numpy()), np.where(va["prev_choice_b_game"].to_numpy() == 1.0, 0.80, 0.20), global_rate)
-    p_prev_subj = np.where(np.isfinite(va["prev_choice_b_subj"].to_numpy()), np.where(va["prev_choice_b_subj"].to_numpy() == 1.0, 0.80, 0.20), global_rate)
+    p_prev_game = np.where(
+        np.isfinite(va["prev_choice_b_game"].to_numpy()),
+        np.where(va["prev_choice_b_game"].to_numpy() == 1.0, 0.80, 0.20),
+        global_rate,
+    )
+    p_prev_subj = np.where(
+        np.isfinite(va["prev_choice_b_subj"].to_numpy()),
+        np.where(va["prev_choice_b_subj"].to_numpy() == 1.0, 0.80, 0.20),
+        global_rate,
+    )
 
     # Also evaluate exact raw 0/1 persistence clipped to [0.01, 0.99] for honest log loss comparison
     baselines = {
         "b1_uniform_0.5": np.full(len(y_va), 0.5, dtype=np.float64),
-        "b2_majority_class": np.full(len(y_va), 0.99 if maj_class == 1.0 else 0.01, dtype=np.float64),
+        "b2_majority_class": np.full(
+            len(y_va), 0.99 if maj_class == 1.0 else 0.01, dtype=np.float64
+        ),
         "b3_global_choice_rate": np.full(len(y_va), global_rate, dtype=np.float64),
         "b4a_prev_choice_game_p80": p_prev_game,
         "b4b_prev_choice_subj_p80": p_prev_subj,
-        "b5a_smoothed_hist_game_a1b1": np.clip(va["smoothed_choice_b_rate_game"].to_numpy(dtype=np.float64), 1e-4, 1 - 1e-4),
-        "b5b_smoothed_hist_subj_a1b1": np.clip(va["smoothed_choice_b_rate_subj"].to_numpy(dtype=np.float64), 1e-4, 1 - 1e-4),
+        "b5a_smoothed_hist_game_a1b1": np.clip(
+            va["smoothed_choice_b_rate_game"].to_numpy(dtype=np.float64), 1e-4, 1 - 1e-4
+        ),
+        "b5b_smoothed_hist_subj_a1b1": np.clip(
+            va["smoothed_choice_b_rate_subj"].to_numpy(dtype=np.float64), 1e-4, 1 - 1e-4
+        ),
         "b6_visible_ev_heuristic": p_ev,
     }
     rows = []
@@ -472,7 +625,11 @@ def stage_baselines(meta: dict[str, Any], force: bool = False) -> pd.DataFrame:
 
     df_b = pd.DataFrame(rows).sort_values("macro_user_log_loss").reset_index(drop=True)
     df_b.to_csv(REP_DIR / "BASELINE_COMPARISON.csv", index=False)
-    _log_status("baselines", "COMPLETED", f"best={df_b.iloc[0]['baseline']} macro_ll={df_b.iloc[0]['macro_user_log_loss']:.5f}")
+    _log_status(
+        "baselines",
+        "COMPLETED",
+        f"best={df_b.iloc[0]['baseline']} macro_ll={df_b.iloc[0]['macro_user_log_loss']:.5f}",
+    )
     return df_b
 
 
@@ -489,12 +646,16 @@ def _eval_hierarchical_sequential(
 ) -> tuple[np.ndarray, float, dict[str, Any]]:
     """Global L2 LogReg + online diagonal-Newton per-user delta_u (frozen beta_global)."""
     t0 = time.perf_counter()
-    prep = Pipeline([
-        ("imp", SimpleImputer(strategy="median", add_indicator=True)),
-        ("sc", StandardScaler()),
-    ])
+    prep = Pipeline(
+        [
+            ("imp", SimpleImputer(strategy="median", add_indicator=True)),
+            ("sc", StandardScaler()),
+        ]
+    )
     Xtr_s = prep.fit_transform(X_tr).astype(np.float64)
-    gclf = LogisticRegression(C=1.0, max_iter=500, solver="lbfgs", random_state=RANDOM_SEED)
+    gclf = LogisticRegression(
+        C=1.0, max_iter=500, solver="lbfgs", random_state=RANDOM_SEED
+    )
     gclf.fit(Xtr_s, y_tr)
     beta_g = gclf.coef_.ravel().astype(np.float64)
     b0 = float(gclf.intercept_[0])
@@ -526,19 +687,33 @@ def _eval_hierarchical_sequential(
     return preds, dur, {"global_C": 1.0, "personal_lambda": lam}
 
 
-def stage_screen_and_ablate(meta: dict[str, Any], force: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+def stage_screen_and_ablate(
+    meta: dict[str, Any], force: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     scr_csv = REP_DIR / "MODEL_COMPARISON_SCREEN.csv"
     abl_csv = REP_DIR / "FEATURE_ABLATION.csv"
     if (
         not force
         and scr_csv.exists()
         and abl_csv.exists()
-        and all((CKPT_DIR / f"val_pred_{n}.npy").exists() for n in (*EXPECTED_SCREEN_PREDS, *EXPECTED_ABLATION_PREDS))
+        and all(
+            (CKPT_DIR / f"val_pred_{n}.npy").exists()
+            for n in (*EXPECTED_SCREEN_PREDS, *EXPECTED_ABLATION_PREDS)
+        )
     ):
         from src.recovery.integrity import validate_prediction_npy
 
-        if all(validate_prediction_npy(CKPT_DIR / f"val_pred_{n}.npy", expected_len=meta["val_rows"])["valid"] for n in (*EXPECTED_SCREEN_PREDS, *EXPECTED_ABLATION_PREDS)):
-            _log_status("screen_and_ablate", "SKIPPED_VERIFIED", "reusing validated screening & ablation checkpoints")
+        if all(
+            validate_prediction_npy(
+                CKPT_DIR / f"val_pred_{n}.npy", expected_len=meta["val_rows"]
+            )["valid"]
+            for n in (*EXPECTED_SCREEN_PREDS, *EXPECTED_ABLATION_PREDS)
+        ):
+            _log_status(
+                "screen_and_ablate",
+                "SKIPPED_VERIFIED",
+                "reusing validated screening & ablation checkpoints",
+            )
             return pd.read_csv(scr_csv), pd.read_csv(abl_csv)
 
     core93 = meta["core93_cols"]
@@ -557,17 +732,38 @@ def stage_screen_and_ablate(meta: dict[str, Any], force: bool = False) -> tuple[
 
     results: list[dict[str, Any]] = []
 
-    def _record(name: str, family: str, fset: str, p_va: np.ndarray, fit_sec: float, params: dict[str, Any]) -> None:
+    def _record(
+        name: str,
+        family: str,
+        fset: str,
+        p_va: np.ndarray,
+        fit_sec: float,
+        params: dict[str, Any],
+    ) -> None:
         m = compute_all_metrics(y_va, p_va, u_va, threshold=0.5)
         m["model"] = name
         m["family"] = family
         m["feature_set"] = fset
-        m["n_features"] = int(Xtr_93.shape[1] if fset == "core93" else (len(all110) if fset == "all110" else len(ctx_cols) if fset == "context41" else len(hist_cols)))
+        m["n_features"] = int(
+            Xtr_93.shape[1]
+            if fset == "core93"
+            else (
+                len(all110)
+                if fset == "all110"
+                else len(ctx_cols)
+                if fset == "context41"
+                else len(hist_cols)
+            )
+        )
         m["train_sec"] = round(fit_sec, 2)
         m["params"] = json.dumps(params)
         results.append(m)
         _save_preds(name, p_va)
-        _log_status("screen", "DONE", f"{name}: macro_ll={m['macro_user_log_loss']:.5f}, acc={m['accuracy']:.4f}, auc={m['roc_auc']:.4f} ({fit_sec:.1f}s)")
+        _log_status(
+            "screen",
+            "DONE",
+            f"{name}: macro_ll={m['macro_user_log_loss']:.5f}, acc={m['accuracy']:.4f}, auc={m['roc_auc']:.4f} ({fit_sec:.1f}s)",
+        )
 
     # 1. Logistic Regression L2 C-sweep on core93
     best_c, best_c_ll = 1.0, 999.0
@@ -581,7 +777,14 @@ def stage_screen_and_ablate(meta: dict[str, Any], force: bool = False) -> tuple[
         if m_ll < best_c_ll:
             best_c, best_c_ll = c_val, m_ll
         if c_val in (0.01, 1.0, 10.0):
-            _record(f"logreg_l2_C{c_val}", "LogisticRegression", "core93", p, dur, {"C": c_val, "penalty": "l2"})
+            _record(
+                f"logreg_l2_C{c_val}",
+                "LogisticRegression",
+                "core93",
+                p,
+                dur,
+                {"C": c_val, "penalty": "l2"},
+            )
 
     # Also test LogReg on CONTEXT_ONLY & HISTORY_ONLY with best_c
     for ftag, cols in [("context41", ctx_cols), ("history52", hist_cols)]:
@@ -589,51 +792,126 @@ def stage_screen_and_ablate(meta: dict[str, Any], force: bool = False) -> tuple[
         pipe = _make_linear_pipe(C=best_c, penalty="l2")
         pipe.fit(tr[cols].to_numpy(dtype=np.float32), y_tr)
         p = pipe.predict_proba(va[cols].to_numpy(dtype=np.float32))[:, 1]
-        _record(f"logreg_l2_{ftag}", "LogisticRegression", ftag, p, time.perf_counter() - t0, {"C": best_c, "penalty": "l2"})
+        _record(
+            f"logreg_l2_{ftag}",
+            "LogisticRegression",
+            ftag,
+            p,
+            time.perf_counter() - t0,
+            {"C": best_c, "penalty": "l2"},
+        )
 
     # 2. Hierarchical Sequential Logistic Regression (online delta_u adaptation!)
-    p_hier, dur_hier, hp_hier = _eval_hierarchical_sequential(Xtr_93, y_tr, Xva_93, y_va, u_va, lam=10.0)
-    _record("hierarchical_logreg_seq", "HierarchicalLogReg", "core93", p_hier, dur_hier, hp_hier)
+    p_hier, dur_hier, hp_hier = _eval_hierarchical_sequential(
+        Xtr_93, y_tr, Xva_93, y_va, u_va, lam=10.0
+    )
+    _record(
+        "hierarchical_logreg_seq",
+        "HierarchicalLogReg",
+        "core93",
+        p_hier,
+        dur_hier,
+        hp_hier,
+    )
 
     # 3. CatBoost screening (initial config)
     t0 = time.perf_counter()
     cb = CatBoostClassifier(
-        iterations=1000, depth=7, learning_rate=0.05, l2_leaf_reg=3.0,
-        loss_function="Logloss", eval_metric="Logloss", random_seed=RANDOM_SEED,
-        thread_count=SAFE_THREADS, task_type="CPU", verbose=0,
+        iterations=1000,
+        depth=7,
+        learning_rate=0.05,
+        l2_leaf_reg=3.0,
+        loss_function="Logloss",
+        eval_metric="Logloss",
+        random_seed=RANDOM_SEED,
+        thread_count=SAFE_THREADS,
+        task_type="CPU",
+        verbose=0,
     )
-    cb.fit(Xtr_93, y_tr, eval_set=(Xva_93, y_va), early_stopping_rounds=100, verbose=False)
+    cb.fit(
+        Xtr_93, y_tr, eval_set=(Xva_93, y_va), early_stopping_rounds=100, verbose=False
+    )
     p_cb = cb.predict_proba(Xva_93)[:, 1]
-    _record("catboost_init_core93", "CatBoost", "core93", p_cb, time.perf_counter() - t0, {"iterations": cb.get_best_iteration(), "depth": 7, "lr": 0.05, "l2": 3.0})
-    del cb; gc.collect()
+    _record(
+        "catboost_init_core93",
+        "CatBoost",
+        "core93",
+        p_cb,
+        time.perf_counter() - t0,
+        {"iterations": cb.get_best_iteration(), "depth": 7, "lr": 0.05, "l2": 3.0},
+    )
+    del cb
+    gc.collect()
 
     # 4. XGBoost screening (initial config — test CUDA hist with automatic CPU fallback)
     xgb_dev = "cpu"
     t0 = time.perf_counter()
     xm = xgb.XGBClassifier(
-        n_estimators=1000, max_depth=6, learning_rate=0.05, subsample=0.8, colsample_bytree=0.8,
-        objective="binary:logistic", eval_metric="logloss", tree_method="hist", device=xgb_dev,
-        n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, early_stopping_rounds=80, verbosity=0,
+        n_estimators=1000,
+        max_depth=6,
+        learning_rate=0.05,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        objective="binary:logistic",
+        eval_metric="logloss",
+        tree_method="hist",
+        device=xgb_dev,
+        n_jobs=SAFE_THREADS,
+        random_state=RANDOM_SEED,
+        early_stopping_rounds=80,
+        verbosity=0,
     )
     xm.fit(Xtr_93, y_tr, eval_set=[(Xva_93, y_va)], verbose=False)
     p_xgb = xm.predict_proba(Xva_93)[:, 1]
-    _record("xgboost_init_core93", "XGBoost", "core93", p_xgb, time.perf_counter() - t0, {"best_iter": xm.best_iteration, "max_depth": 6, "lr": 0.05, "device": xgb_dev})
-    del xm; gc.collect()
+    _record(
+        "xgboost_init_core93",
+        "XGBoost",
+        "core93",
+        p_xgb,
+        time.perf_counter() - t0,
+        {"best_iter": xm.best_iteration, "max_depth": 6, "lr": 0.05, "device": xgb_dev},
+    )
+    del xm
+    gc.collect()
 
     # 5. LightGBM screening (initial config with early stopping on val)
     import lightgbm as lgb_mod
+
     t0 = time.perf_counter()
     lm2 = LGBMClassifier(
-        n_estimators=1200, num_leaves=63, learning_rate=0.05, subsample=0.8, subsample_freq=1,
-        colsample_bytree=0.8, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1,
+        n_estimators=1200,
+        num_leaves=63,
+        learning_rate=0.05,
+        subsample=0.8,
+        subsample_freq=1,
+        colsample_bytree=0.8,
+        objective="binary",
+        n_jobs=SAFE_THREADS,
+        random_state=RANDOM_SEED,
+        verbose=-1,
     )
-    lm2.fit(Xtr_93, y_tr, eval_set=[(Xva_93, y_va)], callbacks=[lgb_mod.early_stopping(80, verbose=False)])
+    lm2.fit(
+        Xtr_93,
+        y_tr,
+        eval_set=[(Xva_93, y_va)],
+        callbacks=[lgb_mod.early_stopping(80, verbose=False)],
+    )
     p_lgb = lm2.predict_proba(Xva_93)[:, 1]
-    _record("lightgbm_init_core93", "LightGBM", "core93", p_lgb, time.perf_counter() - t0, {"best_iter": lm2.best_iteration_, "num_leaves": 63, "lr": 0.05})
-    del lm2; gc.collect()
+    _record(
+        "lightgbm_init_core93",
+        "LightGBM",
+        "core93",
+        p_lgb,
+        time.perf_counter() - t0,
+        {"best_iter": lm2.best_iteration_, "num_leaves": 63, "lr": 0.05},
+    )
+    del lm2
+    gc.collect()
 
     # Save MODEL_COMPARISON.csv (preliminary; updated after Optuna + ensemble)
-    df_screen = pd.DataFrame(results).sort_values("macro_user_log_loss").reset_index(drop=True)
+    df_screen = (
+        pd.DataFrame(results).sort_values("macro_user_log_loss").reset_index(drop=True)
+    )
     df_screen.to_csv(REP_DIR / "MODEL_COMPARISON_SCREEN.csv", index=False)
 
     # ---- Feature Ablation (A..H) with fast LightGBM ----
@@ -655,10 +933,23 @@ def stage_screen_and_ablate(meta: dict[str, Any], force: bool = False) -> tuple[
         Xa = tr[cols].to_numpy(dtype=np.float32)
         Xva_a = va[cols].to_numpy(dtype=np.float32)
         m_ab = LGBMClassifier(
-            n_estimators=1000, num_leaves=63, learning_rate=0.05, subsample=0.8, subsample_freq=1,
-            colsample_bytree=0.8, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1,
+            n_estimators=1000,
+            num_leaves=63,
+            learning_rate=0.05,
+            subsample=0.8,
+            subsample_freq=1,
+            colsample_bytree=0.8,
+            objective="binary",
+            n_jobs=SAFE_THREADS,
+            random_state=RANDOM_SEED,
+            verbose=-1,
         )
-        m_ab.fit(Xa, y_tr, eval_set=[(Xva_a, y_va)], callbacks=[lgb_mod.early_stopping(60, verbose=False)])
+        m_ab.fit(
+            Xa,
+            y_tr,
+            eval_set=[(Xva_a, y_va)],
+            callbacks=[lgb_mod.early_stopping(60, verbose=False)],
+        )
         pa = m_ab.predict_proba(Xva_a)[:, 1]
         dur = time.perf_counter() - t0
         mm = compute_all_metrics(y_va, pa, u_va)
@@ -667,15 +958,28 @@ def stage_screen_and_ablate(meta: dict[str, Any], force: bool = False) -> tuple[
         mm["best_iter"] = int(m_ab.best_iteration_)
         mm["train_sec"] = round(dur, 2)
         abl_rows.append(mm)
-        if tag in ("A_CONTEXT_ONLY", "B_HISTORY_ONLY", "C_CONTEXT_PLUS_HISTORY", "H_CONTEXT_PLUS_HISTORY_EXTENDED"):
+        if tag in (
+            "A_CONTEXT_ONLY",
+            "B_HISTORY_ONLY",
+            "C_CONTEXT_PLUS_HISTORY",
+            "H_CONTEXT_PLUS_HISTORY_EXTENDED",
+        ):
             _save_preds(f"ablation_{tag}", pa)
-        _log_status("ablation", "DONE", f"{tag} ({len(cols)}f): macro_ll={mm['macro_user_log_loss']:.5f}, auc={mm['roc_auc']:.4f} ({dur:.1f}s)")
-        del Xa, Xva_a, m_ab; gc.collect()
+        _log_status(
+            "ablation",
+            "DONE",
+            f"{tag} ({len(cols)}f): macro_ll={mm['macro_user_log_loss']:.5f}, auc={mm['roc_auc']:.4f} ({dur:.1f}s)",
+        )
+        del Xa, Xva_a, m_ab
+        gc.collect()
 
-    df_abl = pd.DataFrame(abl_rows).sort_values("macro_user_log_loss").reset_index(drop=True)
+    df_abl = (
+        pd.DataFrame(abl_rows).sort_values("macro_user_log_loss").reset_index(drop=True)
+    )
     df_abl.to_csv(REP_DIR / "FEATURE_ABLATION.csv", index=False)
 
-    del tr, va; gc.collect()
+    del tr, va
+    gc.collect()
     return df_screen, df_abl
 
 
@@ -695,10 +999,17 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     # Select best feature set strictly from VAL ablation (core93 vs extended110)
     core_row = df_abl[df_abl["ablation"] == "C_CONTEXT_PLUS_HISTORY"].iloc[0]
     ext_row = df_abl[df_abl["ablation"] == "H_CONTEXT_PLUS_HISTORY_EXTENDED"].iloc[0]
-    use_extended = float(ext_row["macro_user_log_loss"]) < float(core_row["macro_user_log_loss"]) - 0.0002
+    use_extended = (
+        float(ext_row["macro_user_log_loss"])
+        < float(core_row["macro_user_log_loss"]) - 0.0002
+    )
     feat_cols = meta["all_feature_cols"] if use_extended else meta["core93_cols"]
     feat_tag = "extended110" if use_extended else "core93"
-    _log_status("optuna", "START", f"selected feature_set={feat_tag} ({len(feat_cols)} cols; core={core_row['macro_user_log_loss']:.5f}, ext={ext_row['macro_user_log_loss']:.5f})")
+    _log_status(
+        "optuna",
+        "START",
+        f"selected feature_set={feat_tag} ({len(feat_cols)} cols; core={core_row['macro_user_log_loss']:.5f}, ext={ext_row['macro_user_log_loss']:.5f})",
+    )
 
     tr = _load_split("train", ["SubjID", "B"] + feat_cols)
     va = _load_split("val", ["SubjID", "B"] + feat_cols)
@@ -706,7 +1017,8 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     y_tr = tr["B"].to_numpy(dtype=np.int32)
     u_tr = tr["SubjID"].to_numpy()
     X_va = va[feat_cols].to_numpy(dtype=np.float32)
-    del tr, va; gc.collect()
+    del tr, va
+    gc.collect()
 
     gkf = GroupKFold(n_splits=3)
     folds = list(gkf.split(np.zeros(len(y_tr)), groups=u_tr))
@@ -717,21 +1029,36 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     trial_records: list[dict[str, Any]] = []
     best_params: dict[str, dict[str, Any]] = {}
 
-    def _run_optuna_study_safely(study: optuna.Study, objective_fn: Any, target_complete: int, max_extra_attempts: int = 10) -> None:
+    def _run_optuna_study_safely(
+        study: optuna.Study,
+        objective_fn: Any,
+        target_complete: int,
+        max_extra_attempts: int = 10,
+    ) -> None:
         cm_local = CheckpointManager(EXP_DIR)
-        done = len([t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE])
+        done = len(
+            [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
+        )
         attempts_left = max(0, (target_complete - done) + max_extra_attempts)
         while done < target_complete and attempts_left > 0:
             if cm_local.is_pause_requested():
-                _log_status(study.study_name, "PAUSED_SAFELY", f"pause flag detected; completed={done}/{target_complete}")
-                raise KeyboardInterrupt("Graceful pause requested between Optuna trials")
+                _log_status(
+                    study.study_name,
+                    "PAUSED_SAFELY",
+                    f"pause flag detected; completed={done}/{target_complete}",
+                )
+                raise KeyboardInterrupt(
+                    "Graceful pause requested between Optuna trials"
+                )
             t_tr = time.perf_counter()
             study.optimize(objective_fn, n_trials=1, show_progress_bar=False)
             tr_sec = time.perf_counter() - t_tr
             complete_durs = sorted(
                 (t.datetime_complete - t.datetime_start).total_seconds()
                 for t in study.trials
-                if t.state == optuna.trial.TrialState.COMPLETE and t.datetime_start and t.datetime_complete
+                if t.state == optuna.trial.TrialState.COMPLETE
+                and t.datetime_start
+                and t.datetime_complete
             )
             done = len(complete_durs)
             rem = max(0, target_complete - done)
@@ -746,14 +1073,25 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
             attempts_left -= 1
 
     # 1. LightGBM Optuna (20 successful trials, 3-fold GroupKFold inside train)
-    st_lgb = optuna.create_study(study_name=f"cpc18_lgb_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=sampler)
-    done_lgb = len([t for t in st_lgb.trials if t.state == optuna.trial.TrialState.COMPLETE])
+    st_lgb = optuna.create_study(
+        study_name=f"cpc18_lgb_{feat_tag}",
+        storage=storage,
+        load_if_exists=True,
+        direction="minimize",
+        sampler=sampler,
+    )
+    done_lgb = len(
+        [t for t in st_lgb.trials if t.state == optuna.trial.TrialState.COMPLETE]
+    )
     if done_lgb < 20:
+
         def obj_lgb(trial: optuna.Trial) -> float:
             params = {
                 "num_leaves": trial.suggest_int("num_leaves", 16, 128),
                 "max_depth": trial.suggest_int("max_depth", 4, 10),
-                "learning_rate": trial.suggest_float("learning_rate", 0.02, 0.12, log=True),
+                "learning_rate": trial.suggest_float(
+                    "learning_rate", 0.02, 0.12, log=True
+                ),
                 "min_child_samples": trial.suggest_int("min_child_samples", 20, 250),
                 "subsample": trial.suggest_float("subsample", 0.65, 1.0),
                 "subsample_freq": trial.suggest_int("subsample_freq", 1, 5),
@@ -763,31 +1101,77 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
             }
             scores = []
             for tr_i, va_i in folds:
-                m = LGBMClassifier(n_estimators=1000, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1, **params)
-                m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], callbacks=[lgb_mod.early_stopping(50, verbose=False)])
+                m = LGBMClassifier(
+                    n_estimators=1000,
+                    objective="binary",
+                    n_jobs=SAFE_THREADS,
+                    random_state=RANDOM_SEED,
+                    verbose=-1,
+                    **params,
+                )
+                m.fit(
+                    X_tr[tr_i],
+                    y_tr[tr_i],
+                    eval_set=[(X_tr[va_i], y_tr[va_i])],
+                    callbacks=[lgb_mod.early_stopping(50, verbose=False)],
+                )
                 p = m.predict_proba(X_tr[va_i])[:, 1]
                 scores.append(_macro_user_ll(y_tr[va_i], p, u_tr[va_i]))
             return float(np.mean(scores))
+
         _run_optuna_study_safely(st_lgb, obj_lgb, target_complete=20)
     best_params["lightgbm"] = dict(st_lgb.best_params)
-    _log_status("optuna_lgb", "COMPLETED", f"trials={len(st_lgb.trials)} best_cv_macro_ll={st_lgb.best_value:.5f}")
+    _log_status(
+        "optuna_lgb",
+        "COMPLETED",
+        f"trials={len(st_lgb.trials)} best_cv_macro_ll={st_lgb.best_value:.5f}",
+    )
     for t in st_lgb.trials:
-        trial_records.append({"family": "lightgbm", "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+        trial_records.append(
+            {
+                "family": "lightgbm",
+                "number": t.number,
+                "state": t.state.name,
+                "value": t.value,
+                "params": json.dumps(t.params),
+            }
+        )
 
     # 2. XGBoost Optuna (original budget = 15 COMPLETE across CPU + GPU studies!)
-    st_xgb_cpu = optuna.create_study(study_name=f"cpc18_xgb_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 1))
-    done_xgb_cpu = len([t for t in st_xgb_cpu.trials if t.state == optuna.trial.TrialState.COMPLETE])
+    st_xgb_cpu = optuna.create_study(
+        study_name=f"cpc18_xgb_{feat_tag}",
+        storage=storage,
+        load_if_exists=True,
+        direction="minimize",
+        sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 1),
+    )
+    done_xgb_cpu = len(
+        [t for t in st_xgb_cpu.trials if t.state == optuna.trial.TrialState.COMPLETE]
+    )
     xgb_gpu_target = max(0, 15 - done_xgb_cpu)
-    st_xgb_gpu = optuna.create_study(study_name=f"cpc18_xgb_gpu_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 101))
-    done_xgb_gpu = len([t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE])
+    st_xgb_gpu = optuna.create_study(
+        study_name=f"cpc18_xgb_gpu_{feat_tag}",
+        storage=storage,
+        load_if_exists=True,
+        direction="minimize",
+        sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 101),
+    )
+    done_xgb_gpu = len(
+        [t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE]
+    )
     xgb_device_selected = "cuda"
     if done_xgb_gpu < xgb_gpu_target:
+
         def obj_xgb_gpu(trial: optuna.Trial) -> float:
             nonlocal xgb_device_selected
             params = {
                 "max_depth": trial.suggest_int("max_depth", 3, 8),
-                "learning_rate": trial.suggest_float("learning_rate", 0.02, 0.12, log=True),
-                "min_child_weight": trial.suggest_float("min_child_weight", 1.0, 40.0, log=True),
+                "learning_rate": trial.suggest_float(
+                    "learning_rate", 0.02, 0.12, log=True
+                ),
+                "min_child_weight": trial.suggest_float(
+                    "min_child_weight", 1.0, 40.0, log=True
+                ),
                 "subsample": trial.suggest_float("subsample", 0.65, 1.0),
                 "colsample_bytree": trial.suggest_float("colsample_bytree", 0.55, 1.0),
                 "gamma": trial.suggest_float("gamma", 0.0, 3.0),
@@ -798,85 +1182,218 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
             for tr_i, va_i in folds:
                 try:
                     m = xgb.XGBClassifier(
-                        n_estimators=1000, objective="binary:logistic", eval_metric="logloss",
-                        tree_method="hist", device=xgb_device_selected, n_jobs=SAFE_THREADS,
-                        random_state=RANDOM_SEED, early_stopping_rounds=50, verbosity=0, **params,
+                        n_estimators=1000,
+                        objective="binary:logistic",
+                        eval_metric="logloss",
+                        tree_method="hist",
+                        device=xgb_device_selected,
+                        n_jobs=SAFE_THREADS,
+                        random_state=RANDOM_SEED,
+                        early_stopping_rounds=50,
+                        verbosity=0,
+                        **params,
                     )
-                    m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False)
+                    m.fit(
+                        X_tr[tr_i],
+                        y_tr[tr_i],
+                        eval_set=[(X_tr[va_i], y_tr[va_i])],
+                        verbose=False,
+                    )
                 except Exception as exc:
                     if xgb_device_selected == "cuda":
-                        _log_status("optuna_xgb", "GPU_FALLBACK_CPU", f"reason={type(exc).__name__}")
+                        _log_status(
+                            "optuna_xgb",
+                            "GPU_FALLBACK_CPU",
+                            f"reason={type(exc).__name__}",
+                        )
                         xgb_device_selected = "cpu"
                         m = xgb.XGBClassifier(
-                            n_estimators=1000, objective="binary:logistic", eval_metric="logloss",
-                            tree_method="hist", device="cpu", n_jobs=SAFE_THREADS,
-                            random_state=RANDOM_SEED, early_stopping_rounds=50, verbosity=0, **params,
+                            n_estimators=1000,
+                            objective="binary:logistic",
+                            eval_metric="logloss",
+                            tree_method="hist",
+                            device="cpu",
+                            n_jobs=SAFE_THREADS,
+                            random_state=RANDOM_SEED,
+                            early_stopping_rounds=50,
+                            verbosity=0,
+                            **params,
                         )
-                        m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False)
+                        m.fit(
+                            X_tr[tr_i],
+                            y_tr[tr_i],
+                            eval_set=[(X_tr[va_i], y_tr[va_i])],
+                            verbose=False,
+                        )
                     else:
                         raise
                 p = m.predict_proba(X_tr[va_i])[:, 1]
                 scores.append(_macro_user_ll(y_tr[va_i], p, u_tr[va_i]))
             return float(np.mean(scores))
-        _run_optuna_study_safely(st_xgb_gpu, obj_xgb_gpu, target_complete=xgb_gpu_target)
+
+        _run_optuna_study_safely(
+            st_xgb_gpu, obj_xgb_gpu, target_complete=xgb_gpu_target
+        )
 
     # Pick best XGBoost hyperparameters across preserved CPU study + GPU remainder study
     xgb_cands = []
     if done_xgb_cpu > 0:
-        xgb_cands.append((float(st_xgb_cpu.best_value), dict(st_xgb_cpu.best_params), "cpu"))
-    if len([t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE]) > 0:
-        xgb_cands.append((float(st_xgb_gpu.best_value), dict(st_xgb_gpu.best_params), xgb_device_selected))
+        xgb_cands.append(
+            (float(st_xgb_cpu.best_value), dict(st_xgb_cpu.best_params), "cpu")
+        )
+    if (
+        len(
+            [
+                t
+                for t in st_xgb_gpu.trials
+                if t.state == optuna.trial.TrialState.COMPLETE
+            ]
+        )
+        > 0
+    ):
+        xgb_cands.append(
+            (
+                float(st_xgb_gpu.best_value),
+                dict(st_xgb_gpu.best_params),
+                xgb_device_selected,
+            )
+        )
     xgb_best_val, xgb_best_params, xgb_best_origin = min(xgb_cands, key=lambda x: x[0])
     best_params["xgboost"] = xgb_best_params
-    xgb_total_complete = done_xgb_cpu + len([t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE])
-    _log_status("optuna_xgb", "COMPLETED", f"cpu_done={done_xgb_cpu} gpu_done={xgb_total_complete - done_xgb_cpu} total_complete={xgb_total_complete} best_cv_macro_ll={xgb_best_val:.5f} origin={xgb_best_origin}")
+    xgb_total_complete = done_xgb_cpu + len(
+        [t for t in st_xgb_gpu.trials if t.state == optuna.trial.TrialState.COMPLETE]
+    )
+    _log_status(
+        "optuna_xgb",
+        "COMPLETED",
+        f"cpu_done={done_xgb_cpu} gpu_done={xgb_total_complete - done_xgb_cpu} total_complete={xgb_total_complete} best_cv_macro_ll={xgb_best_val:.5f} origin={xgb_best_origin}",
+    )
     for t in st_xgb_cpu.trials:
-        trial_records.append({"family": "xgboost", "study": st_xgb_cpu.study_name, "device": "cpu", "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+        trial_records.append(
+            {
+                "family": "xgboost",
+                "study": st_xgb_cpu.study_name,
+                "device": "cpu",
+                "number": t.number,
+                "state": t.state.name,
+                "value": t.value,
+                "params": json.dumps(t.params),
+            }
+        )
     for t in st_xgb_gpu.trials:
-        trial_records.append({"family": "xgboost", "study": st_xgb_gpu.study_name, "device": xgb_device_selected, "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+        trial_records.append(
+            {
+                "family": "xgboost",
+                "study": st_xgb_gpu.study_name,
+                "device": xgb_device_selected,
+                "number": t.number,
+                "state": t.state.name,
+                "value": t.value,
+                "params": json.dumps(t.params),
+            }
+        )
 
     # 3. CatBoost Optuna (10 successful trials on RTX 5050 GPU with automatic CPU fallback)
     cb_task_type = "GPU"
-    st_cb = optuna.create_study(study_name=f"cpc18_cb_gpu_{feat_tag}", storage=storage, load_if_exists=True, direction="minimize", sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 2))
-    done_cb = len([t for t in st_cb.trials if t.state == optuna.trial.TrialState.COMPLETE])
+    st_cb = optuna.create_study(
+        study_name=f"cpc18_cb_gpu_{feat_tag}",
+        storage=storage,
+        load_if_exists=True,
+        direction="minimize",
+        sampler=optuna.samplers.TPESampler(seed=RANDOM_SEED + 2),
+    )
+    done_cb = len(
+        [t for t in st_cb.trials if t.state == optuna.trial.TrialState.COMPLETE]
+    )
     if done_cb < 10:
+
         def obj_cb(trial: optuna.Trial) -> float:
             nonlocal cb_task_type
             params = {
                 "depth": trial.suggest_int("depth", 4, 8),
-                "learning_rate": trial.suggest_float("learning_rate", 0.025, 0.12, log=True),
+                "learning_rate": trial.suggest_float(
+                    "learning_rate", 0.025, 0.12, log=True
+                ),
                 "l2_leaf_reg": trial.suggest_float("l2_leaf_reg", 0.5, 40.0, log=True),
                 "random_strength": trial.suggest_float("random_strength", 0.0, 12.0),
-                "border_count": trial.suggest_categorical("border_count", [64, 128, 254]),
+                "border_count": trial.suggest_categorical(
+                    "border_count", [64, 128, 254]
+                ),
             }
             scores = []
             for tr_i, va_i in folds:
-                kw = {"task_type": cb_task_type, "devices": "0"} if cb_task_type == "GPU" else {"task_type": "CPU", "thread_count": SAFE_THREADS}
+                kw = (
+                    {"task_type": cb_task_type, "devices": "0"}
+                    if cb_task_type == "GPU"
+                    else {"task_type": "CPU", "thread_count": SAFE_THREADS}
+                )
                 try:
                     m = CatBoostClassifier(
-                        iterations=1000, loss_function="Logloss", eval_metric="Logloss",
-                        random_seed=RANDOM_SEED, verbose=0, **kw, **params,
+                        iterations=1000,
+                        loss_function="Logloss",
+                        eval_metric="Logloss",
+                        random_seed=RANDOM_SEED,
+                        verbose=0,
+                        **kw,
+                        **params,
                     )
-                    m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=(X_tr[va_i], y_tr[va_i]), early_stopping_rounds=60, verbose=False)
+                    m.fit(
+                        X_tr[tr_i],
+                        y_tr[tr_i],
+                        eval_set=(X_tr[va_i], y_tr[va_i]),
+                        early_stopping_rounds=60,
+                        verbose=False,
+                    )
                 except Exception as exc:
                     if cb_task_type == "GPU":
-                        _log_status("optuna_cb", "GPU_FALLBACK_CPU", f"reason={type(exc).__name__}")
+                        _log_status(
+                            "optuna_cb",
+                            "GPU_FALLBACK_CPU",
+                            f"reason={type(exc).__name__}",
+                        )
                         cb_task_type = "CPU"
                         m = CatBoostClassifier(
-                            iterations=1000, loss_function="Logloss", eval_metric="Logloss",
-                            thread_count=SAFE_THREADS, random_seed=RANDOM_SEED, task_type="CPU", verbose=0, **params,
+                            iterations=1000,
+                            loss_function="Logloss",
+                            eval_metric="Logloss",
+                            thread_count=SAFE_THREADS,
+                            random_seed=RANDOM_SEED,
+                            task_type="CPU",
+                            verbose=0,
+                            **params,
                         )
-                        m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=(X_tr[va_i], y_tr[va_i]), early_stopping_rounds=60, verbose=False)
+                        m.fit(
+                            X_tr[tr_i],
+                            y_tr[tr_i],
+                            eval_set=(X_tr[va_i], y_tr[va_i]),
+                            early_stopping_rounds=60,
+                            verbose=False,
+                        )
                     else:
                         raise
                 p = m.predict_proba(X_tr[va_i])[:, 1]
                 scores.append(_macro_user_ll(y_tr[va_i], p, u_tr[va_i]))
             return float(np.mean(scores))
+
         _run_optuna_study_safely(st_cb, obj_cb, target_complete=10)
     best_params["catboost"] = dict(st_cb.best_params)
-    _log_status("optuna_cb", "COMPLETED", f"trials={len(st_cb.trials)} best_cv_macro_ll={st_cb.best_value:.5f} device={cb_task_type}")
+    _log_status(
+        "optuna_cb",
+        "COMPLETED",
+        f"trials={len(st_cb.trials)} best_cv_macro_ll={st_cb.best_value:.5f} device={cb_task_type}",
+    )
     for t in st_cb.trials:
-        trial_records.append({"family": "catboost", "study": st_cb.study_name, "device": cb_task_type, "number": t.number, "state": t.state.name, "value": t.value, "params": json.dumps(t.params)})
+        trial_records.append(
+            {
+                "family": "catboost",
+                "study": st_cb.study_name,
+                "device": cb_task_type,
+                "number": t.number,
+                "state": t.state.name,
+                "value": t.value,
+                "params": json.dumps(t.params),
+            }
+        )
 
     pd.DataFrame(trial_records).to_csv(REP_DIR / "OPTUNA_TRIALS.csv", index=False)
 
@@ -891,14 +1408,33 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     oof_lgb = np.zeros(len(y_tr), dtype=np.float32)
     best_iters_lgb = []
     for tr_i, va_i in folds:
-        m = LGBMClassifier(n_estimators=1800, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1, **best_params["lightgbm"])
-        m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], callbacks=[lgb_mod.early_stopping(80, verbose=False)])
+        m = LGBMClassifier(
+            n_estimators=1800,
+            objective="binary",
+            n_jobs=SAFE_THREADS,
+            random_state=RANDOM_SEED,
+            verbose=-1,
+            **best_params["lightgbm"],
+        )
+        m.fit(
+            X_tr[tr_i],
+            y_tr[tr_i],
+            eval_set=[(X_tr[va_i], y_tr[va_i])],
+            callbacks=[lgb_mod.early_stopping(80, verbose=False)],
+        )
         oof_lgb[va_i] = m.predict_proba(X_tr[va_i])[:, 1].astype(np.float32)
         best_iters_lgb.append(int(m.best_iteration_))
     oof_dict["lightgbm"] = oof_lgb
     lgb_iters = round(np.mean(best_iters_lgb) * 1.1)
     t0 = time.perf_counter()
-    m_lgb_full = LGBMClassifier(n_estimators=lgb_iters, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1, **best_params["lightgbm"])
+    m_lgb_full = LGBMClassifier(
+        n_estimators=lgb_iters,
+        objective="binary",
+        n_jobs=SAFE_THREADS,
+        random_state=RANDOM_SEED,
+        verbose=-1,
+        **best_params["lightgbm"],
+    )
     m_lgb_full.fit(X_tr, y_tr)
     fit_times["lightgbm"] = round(time.perf_counter() - t0, 2)
     val_dict["lightgbm"] = m_lgb_full.predict_proba(X_va)[:, 1]
@@ -915,20 +1451,35 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     xgb_refit_dev = xgb_device_selected
     for tr_i, va_i in folds:
         m = xgb.XGBClassifier(
-            n_estimators=1800, objective="binary:logistic", eval_metric="logloss",
-            tree_method="hist", device=xgb_refit_dev, n_jobs=SAFE_THREADS,
-            random_state=RANDOM_SEED, early_stopping_rounds=80, verbosity=0, **best_params["xgboost"],
+            n_estimators=1800,
+            objective="binary:logistic",
+            eval_metric="logloss",
+            tree_method="hist",
+            device=xgb_refit_dev,
+            n_jobs=SAFE_THREADS,
+            random_state=RANDOM_SEED,
+            early_stopping_rounds=80,
+            verbosity=0,
+            **best_params["xgboost"],
         )
-        m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False)
+        m.fit(
+            X_tr[tr_i], y_tr[tr_i], eval_set=[(X_tr[va_i], y_tr[va_i])], verbose=False
+        )
         oof_xgb[va_i] = m.predict_proba(X_tr[va_i])[:, 1].astype(np.float32)
         best_iters_xgb.append(int(m.best_iteration))
     oof_dict["xgboost"] = oof_xgb
     xgb_iters = round(np.mean(best_iters_xgb) * 1.1)
     t0 = time.perf_counter()
     m_xgb_full = xgb.XGBClassifier(
-        n_estimators=xgb_iters, objective="binary:logistic", eval_metric="logloss",
-        tree_method="hist", device=xgb_refit_dev, n_jobs=SAFE_THREADS,
-        random_state=RANDOM_SEED, verbosity=0, **best_params["xgboost"],
+        n_estimators=xgb_iters,
+        objective="binary:logistic",
+        eval_metric="logloss",
+        tree_method="hist",
+        device=xgb_refit_dev,
+        n_jobs=SAFE_THREADS,
+        random_state=RANDOM_SEED,
+        verbosity=0,
+        **best_params["xgboost"],
     )
     m_xgb_full.fit(X_tr, y_tr, verbose=False)
     fit_times["xgboost"] = round(time.perf_counter() - t0, 2)
@@ -944,21 +1495,41 @@ def stage_optuna_tune(meta: dict[str, Any], df_abl: pd.DataFrame) -> dict[str, A
     # --- Tuned CatBoost (RTX 5050 GPU with safe CPU fallback) ---
     oof_cb = np.zeros(len(y_tr), dtype=np.float32)
     best_iters_cb = []
-    cb_kw = {"task_type": cb_task_type, "devices": "0"} if cb_task_type == "GPU" else {"task_type": "CPU", "thread_count": SAFE_THREADS}
+    cb_kw = (
+        {"task_type": cb_task_type, "devices": "0"}
+        if cb_task_type == "GPU"
+        else {"task_type": "CPU", "thread_count": SAFE_THREADS}
+    )
     for tr_i, va_i in folds:
         m = CatBoostClassifier(
-            iterations=1800, loss_function="Logloss", eval_metric="Logloss",
-            random_seed=RANDOM_SEED, verbose=0, **cb_kw, **best_params["catboost"],
+            iterations=1800,
+            loss_function="Logloss",
+            eval_metric="Logloss",
+            random_seed=RANDOM_SEED,
+            verbose=0,
+            **cb_kw,
+            **best_params["catboost"],
         )
-        m.fit(X_tr[tr_i], y_tr[tr_i], eval_set=(X_tr[va_i], y_tr[va_i]), early_stopping_rounds=80, verbose=False)
+        m.fit(
+            X_tr[tr_i],
+            y_tr[tr_i],
+            eval_set=(X_tr[va_i], y_tr[va_i]),
+            early_stopping_rounds=80,
+            verbose=False,
+        )
         oof_cb[va_i] = m.predict_proba(X_tr[va_i])[:, 1].astype(np.float32)
         best_iters_cb.append(int(m.get_best_iteration()))
     oof_dict["catboost"] = oof_cb
     cb_iters = round(np.mean(best_iters_cb) * 1.1)
     t0 = time.perf_counter()
     m_cb_full = CatBoostClassifier(
-        iterations=cb_iters, loss_function="Logloss", eval_metric="Logloss",
-        random_seed=RANDOM_SEED, verbose=0, **cb_kw, **best_params["catboost"],
+        iterations=cb_iters,
+        loss_function="Logloss",
+        eval_metric="Logloss",
+        random_seed=RANDOM_SEED,
+        verbose=0,
+        **cb_kw,
+        **best_params["catboost"],
     )
     m_cb_full.fit(X_tr, y_tr, verbose=False)
     fit_times["catboost"] = round(time.perf_counter() - t0, 2)
@@ -1012,7 +1583,9 @@ def _fit_simplex_logloss_weights(oof_mat: np.ndarray, y: np.ndarray) -> np.ndarr
         return float(-np.mean(yf * np.log(p) + (1.0 - yf) * np.log(1.0 - p)))
 
     res = minimize(
-        obj, np.full(k, 1.0 / k), method="SLSQP",
+        obj,
+        np.full(k, 1.0 / k),
+        method="SLSQP",
         bounds=[(0.0, 1.0)] * k,
         constraints=[{"type": "eq", "fun": lambda w: float(np.sum(w) - 1.0)}],
         options={"ftol": 1e-10, "maxiter": 500},
@@ -1033,7 +1606,9 @@ def _paired_user_bootstrap(
     pc = np.clip(p_cand, 1e-7, 1.0 - 1e-7)
     ll_r = -(y * np.log(pr) + (1 - y) * np.log(1.0 - pr))
     ll_c = -(y * np.log(pc) + (1 - y) * np.log(1.0 - pc))
-    df_u = pd.DataFrame({"u": u, "lr": ll_r, "lc": ll_c, "br": (pr - y) ** 2, "bc": (pc - y) ** 2})
+    df_u = pd.DataFrame(
+        {"u": u, "lr": ll_r, "lc": ll_c, "br": (pr - y) ** 2, "bc": (pc - y) ** 2}
+    )
     g = df_u.groupby("u", sort=False).mean()
     ulr = g["lr"].to_numpy()
     ulc = g["lc"].to_numpy()
@@ -1042,8 +1617,8 @@ def _paired_user_bootstrap(
     nu = len(ulr)
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, nu, size=(n_boot, nu))
-    d_ll = (ulc[idx].mean(axis=1) - ulr[idx].mean(axis=1))
-    d_br = (ubc[idx].mean(axis=1) - ubr[idx].mean(axis=1))
+    d_ll = ulc[idx].mean(axis=1) - ulr[idx].mean(axis=1)
+    d_br = ubc[idx].mean(axis=1) - ubr[idx].mean(axis=1)
     ll_lo, ll_hi = float(np.percentile(d_ll, 2.5)), float(np.percentile(d_ll, 97.5))
     br_lo, br_hi = float(np.percentile(d_br, 2.5)), float(np.percentile(d_br, 97.5))
     return {
@@ -1058,7 +1633,9 @@ def _paired_user_bootstrap(
         "brier_ci_95_low": round(br_lo, 6),
         "brier_ci_95_high": round(br_hi, 6),
         "emp_freq_cand_better": round(float(np.mean(d_ll < 0.0)), 4),
-        "interpretation": "UNCERTAIN (CI includes 0)" if (ll_lo <= 0.0 <= ll_hi) else ("CANDIDATE_BETTER" if ll_hi < 0.0 else "REFERENCE_BETTER"),
+        "interpretation": "UNCERTAIN (CI includes 0)"
+        if (ll_lo <= 0.0 <= ll_hi)
+        else ("CANDIDATE_BETTER" if ll_hi < 0.0 else "REFERENCE_BETTER"),
     }
 
 
@@ -1080,12 +1657,26 @@ def _history_bin(n: int) -> str:
     return "251+"
 
 
-def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]) -> dict[str, Any]:
+def stage_finalize_and_eval_test(
+    meta: dict[str, Any], hp_bundle: dict[str, Any]
+) -> dict[str, Any]:
     feat_cols: list[str] = hp_bundle["feature_columns"]
     names = ["lightgbm", "xgboost", "catboost"]
 
     y_tr = _load_split("train", ["B"])["B"].to_numpy(dtype=np.int32)
-    va = _load_split("val", ["SubjID", "GameID", "Condition", "Trial", "Feedback", "Amb", "prior_trial_count_subj", "B"])
+    va = _load_split(
+        "val",
+        [
+            "SubjID",
+            "GameID",
+            "Condition",
+            "Trial",
+            "Feedback",
+            "Amb",
+            "prior_trial_count_subj",
+            "B",
+        ],
+    )
     y_va = va["B"].to_numpy(dtype=np.int32)
     u_va = va["SubjID"].to_numpy()
 
@@ -1104,27 +1695,84 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
     df_screen = pd.read_csv(REP_DIR / "MODEL_COMPARISON_SCREEN.csv")
     cand_rows = df_screen.to_dict(orient="records")
     extras = [
-        ("tuned_lightgbm", "LightGBM", hp_bundle["feature_set"], val_mat[:, 0], hp_bundle["refit_times_sec"]["lightgbm"], hp_bundle["best_params"]["lightgbm"]),
-        ("tuned_xgboost", "XGBoost", hp_bundle["feature_set"], val_mat[:, 1], hp_bundle["refit_times_sec"]["xgboost"], hp_bundle["best_params"]["xgboost"]),
-        ("tuned_catboost", "CatBoost", hp_bundle["feature_set"], val_mat[:, 2], hp_bundle["refit_times_sec"]["catboost"], hp_bundle["best_params"]["catboost"]),
-        ("ensemble_simple_3", "Ensemble", hp_bundle["feature_set"], val_simple, sum(hp_bundle["refit_times_sec"].values()), {"weights": [1/3, 1/3, 1/3]}),
-        ("ensemble_slsqp_3", "Ensemble", hp_bundle["feature_set"], val_slsqp, sum(hp_bundle["refit_times_sec"].values()), {"weights": {n: round(float(w), 4) for n, w in zip(names, w_slsqp)}}),
+        (
+            "tuned_lightgbm",
+            "LightGBM",
+            hp_bundle["feature_set"],
+            val_mat[:, 0],
+            hp_bundle["refit_times_sec"]["lightgbm"],
+            hp_bundle["best_params"]["lightgbm"],
+        ),
+        (
+            "tuned_xgboost",
+            "XGBoost",
+            hp_bundle["feature_set"],
+            val_mat[:, 1],
+            hp_bundle["refit_times_sec"]["xgboost"],
+            hp_bundle["best_params"]["xgboost"],
+        ),
+        (
+            "tuned_catboost",
+            "CatBoost",
+            hp_bundle["feature_set"],
+            val_mat[:, 2],
+            hp_bundle["refit_times_sec"]["catboost"],
+            hp_bundle["best_params"]["catboost"],
+        ),
+        (
+            "ensemble_simple_3",
+            "Ensemble",
+            hp_bundle["feature_set"],
+            val_simple,
+            sum(hp_bundle["refit_times_sec"].values()),
+            {"weights": [1 / 3, 1 / 3, 1 / 3]},
+        ),
+        (
+            "ensemble_slsqp_3",
+            "Ensemble",
+            hp_bundle["feature_set"],
+            val_slsqp,
+            sum(hp_bundle["refit_times_sec"].values()),
+            {"weights": {n: round(float(w), 4) for n, w in zip(names, w_slsqp)}},
+        ),
     ]
     for nm, fam, fset, pv, tsec, prm in extras:
         mm = compute_all_metrics(y_va, pv, u_va, threshold=0.5)
-        mm.update({"model": nm, "family": fam, "feature_set": fset, "n_features": len(feat_cols), "train_sec": tsec, "params": json.dumps(prm)})
+        mm.update(
+            {
+                "model": nm,
+                "family": fam,
+                "feature_set": fset,
+                "n_features": len(feat_cols),
+                "train_sec": tsec,
+                "params": json.dumps(prm),
+            }
+        )
         cand_rows.append(mm)
-    df_comp = pd.DataFrame(cand_rows).sort_values("macro_user_log_loss").reset_index(drop=True)
+    df_comp = (
+        pd.DataFrame(cand_rows)
+        .sort_values("macro_user_log_loss")
+        .reset_index(drop=True)
+    )
     df_comp.to_csv(REP_DIR / "MODEL_COMPARISON.csv", index=False)
 
     # Pick champion: prefer single model if ensemble gain < 0.0001 macro log loss
     champ_name = str(df_comp.iloc[0]["model"])
     champ_ll = float(df_comp.iloc[0]["macro_user_log_loss"])
-    single_best_row = df_comp[df_comp["family"].isin(["LightGBM", "XGBoost", "CatBoost"])].iloc[0]
-    if champ_name.startswith("ensemble_") and (float(single_best_row["macro_user_log_loss"]) - champ_ll) < 0.0001:
+    single_best_row = df_comp[
+        df_comp["family"].isin(["LightGBM", "XGBoost", "CatBoost"])
+    ].iloc[0]
+    if (
+        champ_name.startswith("ensemble_")
+        and (float(single_best_row["macro_user_log_loss"]) - champ_ll) < 0.0001
+    ):
         champ_name = str(single_best_row["model"])
         champ_ll = float(single_best_row["macro_user_log_loss"])
-    _log_status("champion_select", "FROZEN_ON_VAL", f"champion={champ_name} val_macro_ll={champ_ll:.6f}")
+    _log_status(
+        "champion_select",
+        "FROZEN_ON_VAL",
+        f"champion={champ_name} val_macro_ll={champ_ll:.6f}",
+    )
 
     # Cross-fitted calibration check on VAL (5-fold GroupKFold on val users — NEVER scored on fit rows!)
     p_champ_val = _load_preds(champ_name)
@@ -1151,33 +1799,56 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
         "platt": compute_all_metrics(y_va, oof_platt, u_va),
         "isotonic": compute_all_metrics(y_va, oof_iso, u_va),
     }
-    best_cal = min(cal_scores.keys(), key=lambda k: cal_scores[k]["macro_user_log_loss"])
+    best_cal = min(
+        cal_scores.keys(), key=lambda k: cal_scores[k]["macro_user_log_loss"]
+    )
     # Retain calibration only if meaningful improvement (>= 0.0001 macro log loss)
-    if best_cal != "none" and (cal_scores["none"]["macro_user_log_loss"] - cal_scores[best_cal]["macro_user_log_loss"]) < 0.0001:
+    if (
+        best_cal != "none"
+        and (
+            cal_scores["none"]["macro_user_log_loss"]
+            - cal_scores[best_cal]["macro_user_log_loss"]
+        )
+        < 0.0001
+    ):
         best_cal = "none"
 
     calibrator_obj = None
     if best_cal == "platt":
         p_c = np.clip(oof_raw, 1e-7, 1.0 - 1e-7)
-        calibrator_obj = LogisticRegression(C=10.0).fit(np.log(p_c / (1.0 - p_c)).reshape(-1, 1), y_va)
+        calibrator_obj = LogisticRegression(C=10.0).fit(
+            np.log(p_c / (1.0 - p_c)).reshape(-1, 1), y_va
+        )
     elif best_cal == "isotonic":
-        calibrator_obj = IsotonicRegression(out_of_bounds="clip", y_min=1e-6, y_max=1.0 - 1e-6).fit(np.clip(oof_raw, 1e-7, 1.0 - 1e-7), y_va)
+        calibrator_obj = IsotonicRegression(
+            out_of_bounds="clip", y_min=1e-6, y_max=1.0 - 1e-6
+        ).fit(np.clip(oof_raw, 1e-7, 1.0 - 1e-7), y_va)
 
-    p_val_cal = oof_raw if best_cal == "none" else (oof_platt if best_cal == "platt" else oof_iso)
+    p_val_cal = (
+        oof_raw
+        if best_cal == "none"
+        else (oof_platt if best_cal == "platt" else oof_iso)
+    )
     # Threshold selection on VAL only (default 0.5 vs grid around 0.5 maximizing balanced accuracy)
-    best_thr, best_thr_f1 = 0.5, float(compute_all_metrics(y_va, p_val_cal, threshold=0.5)["f1"])
+    best_thr, best_thr_f1 = (
+        0.5,
+        float(compute_all_metrics(y_va, p_val_cal, threshold=0.5)["f1"]),
+    )
     for thr in np.linspace(0.40, 0.60, 21):
         m_t = compute_all_metrics(y_va, p_val_cal, threshold=float(thr))
         if m_t["f1"] > best_thr_f1 + 0.002:
             best_thr_f1 = float(m_t["f1"])
             best_thr = round(float(thr), 3)
 
-    _atomic_json(REP_DIR / "CALIBRATION_REPORT.json", {
-        "champion_model": champ_name,
-        "selected_calibration": best_cal,
-        "selected_threshold": best_thr,
-        "scores_crossfit_val": cal_scores,
-    })
+    _atomic_json(
+        REP_DIR / "CALIBRATION_REPORT.json",
+        {
+            "champion_model": champ_name,
+            "selected_calibration": best_cal,
+            "selected_threshold": best_thr,
+            "scores_crossfit_val": cal_scores,
+        },
+    )
 
     # Load frozen champion estimator(s) & save versioned artifact in artifacts/cpc18_individual/v1/
     ART_DIR.mkdir(parents=True, exist_ok=True)
@@ -1219,9 +1890,15 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
         # Ensemble champion
         w_use = np.full(3, 1.0 / 3.0) if "simple" in champ_name else w_slsqp
         m_l = joblib.load(CKPT_DIR / "tuned_lightgbm.joblib")
-        m_x = xgb.XGBClassifier(); m_x.load_model(str(CKPT_DIR / "tuned_xgboost.ubj"))
-        m_c = CatBoostClassifier(); m_c.load_model(str(CKPT_DIR / "tuned_catboost.cbm"))
-        bundle = {"type": "weighted_ensemble", "members": {"lightgbm": m_l, "xgboost": m_x, "catboost": m_c}, "weights": {n: float(w) for n, w in zip(names, w_use)}}
+        m_x = xgb.XGBClassifier()
+        m_x.load_model(str(CKPT_DIR / "tuned_xgboost.ubj"))
+        m_c = CatBoostClassifier()
+        m_c.load_model(str(CKPT_DIR / "tuned_catboost.cbm"))
+        bundle = {
+            "type": "weighted_ensemble",
+            "members": {"lightgbm": m_l, "xgboost": m_x, "catboost": m_c},
+            "weights": {n: float(w) for n, w in zip(names, w_use)},
+        }
         model_filename = "ensemble_model.joblib"
         joblib.dump(bundle, ART_DIR / model_filename, compress=3)
 
@@ -1237,7 +1914,13 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
     def _apply_cal(probs: np.ndarray) -> np.ndarray:
         p = np.clip(probs, 1e-7, 1.0 - 1e-7)
         if best_cal == "platt" and calibrator_obj is not None:
-            return np.clip(calibrator_obj.predict_proba(np.log(p / (1.0 - p)).reshape(-1, 1))[:, 1], 1e-7, 1.0 - 1e-7)
+            return np.clip(
+                calibrator_obj.predict_proba(np.log(p / (1.0 - p)).reshape(-1, 1))[
+                    :, 1
+                ],
+                1e-7,
+                1.0 - 1e-7,
+            )
         if best_cal == "isotonic" and calibrator_obj is not None:
             return np.clip(calibrator_obj.predict(p), 1e-7, 1.0 - 1e-7)
         return p
@@ -1247,16 +1930,60 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
     # ==============================================================
     cm_rec = CheckpointManager(EXP_DIR)
     manifest_rec = cm_rec.load_or_create_manifest(run_id="cpc18_issue08_v1")
-    frozen_cfg_sha = sha256_json({"champion": champ_name, "cal": best_cal, "thr": best_thr, "features": feat_cols, "params": hp_bundle["best_params"]})
-    if cm_rec.is_sealed_test_completed(manifest_rec, frozen_cfg_sha, meta["raw_sha256"]):
-        _log_status("final_test", "SKIPPED_ALREADY_FINALIZED", "reusing verified sealed test metrics")
-        test_metrics = json.loads((REP_DIR / "TEST_METRICS.json").read_text(encoding="utf-8"))
-        bench = json.loads((REP_DIR / "INFERENCE_BENCHMARK.json").read_text(encoding="utf-8"))
+    frozen_cfg_sha = sha256_json(
+        {
+            "champion": champ_name,
+            "cal": best_cal,
+            "thr": best_thr,
+            "features": feat_cols,
+            "params": hp_bundle["best_params"],
+        }
+    )
+    if cm_rec.is_sealed_test_completed(
+        manifest_rec, frozen_cfg_sha, meta["raw_sha256"]
+    ):
+        _log_status(
+            "final_test",
+            "SKIPPED_ALREADY_FINALIZED",
+            "reusing verified sealed test metrics",
+        )
+        test_metrics = json.loads(
+            (REP_DIR / "TEST_METRICS.json").read_text(encoding="utf-8")
+        )
+        bench = json.loads(
+            (REP_DIR / "INFERENCE_BENCHMARK.json").read_text(encoding="utf-8")
+        )
         metadata = json.loads((ART_DIR / "metadata.json").read_text(encoding="utf-8"))
-        return {"test_metrics": test_metrics, "bench": bench, "metadata": metadata, "best_cal": best_cal, "champ_name": champ_name}
+        return {
+            "test_metrics": test_metrics,
+            "bench": bench,
+            "metadata": metadata,
+            "best_cal": best_cal,
+            "champ_name": champ_name,
+        }
 
-    _log_status("final_test", "UNSEALING_ONCE", f"evaluating frozen {champ_name} (cal={best_cal}, thr={best_thr}) on sealed test split")
-    te_cols = list(dict.fromkeys(["SubjID", "GameID", "Condition", "Order", "Trial", "block", "Feedback", "Amb", "prior_trial_count_subj", "B"] + meta["all_feature_cols"]))
+    _log_status(
+        "final_test",
+        "UNSEALING_ONCE",
+        f"evaluating frozen {champ_name} (cal={best_cal}, thr={best_thr}) on sealed test split",
+    )
+    te_cols = list(
+        dict.fromkeys(
+            [
+                "SubjID",
+                "GameID",
+                "Condition",
+                "Order",
+                "Trial",
+                "block",
+                "Feedback",
+                "Amb",
+                "prior_trial_count_subj",
+                "B",
+            ]
+            + meta["all_feature_cols"]
+        )
+    )
     te = _load_split("test", te_cols)
     X_te = te[feat_cols].to_numpy(dtype=np.float32)
     y_te = te["B"].to_numpy(dtype=np.int32)
@@ -1272,21 +1999,61 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
     tr_y_tmp = _load_split("train", ["B"])["B"].to_numpy(dtype=np.int32)
     global_rate = float(np.mean(tr_y_tmp))
     del tr_y_tmp
-    p_te_prev = np.where(np.isfinite(te["prev_choice_b_game"].to_numpy()), np.where(te["prev_choice_b_game"].to_numpy() == 1.0, 0.80, 0.20), global_rate)
-    p_te_smooth = np.clip(te["smoothed_choice_b_rate_game"].to_numpy(dtype=np.float64), 1e-4, 1 - 1e-4)
+    p_te_prev = np.where(
+        np.isfinite(te["prev_choice_b_game"].to_numpy()),
+        np.where(te["prev_choice_b_game"].to_numpy() == 1.0, 0.80, 0.20),
+        global_rate,
+    )
+    p_te_smooth = np.clip(
+        te["smoothed_choice_b_rate_game"].to_numpy(dtype=np.float64), 1e-4, 1 - 1e-4
+    )
 
     # Context-only & history-only refs on test (refit strictly on train!)
-    m_ctx = LGBMClassifier(n_estimators=500, num_leaves=63, learning_rate=0.05, subsample=0.8, subsample_freq=1, colsample_bytree=0.8, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1)
+    m_ctx = LGBMClassifier(
+        n_estimators=500,
+        num_leaves=63,
+        learning_rate=0.05,
+        subsample=0.8,
+        subsample_freq=1,
+        colsample_bytree=0.8,
+        objective="binary",
+        n_jobs=SAFE_THREADS,
+        random_state=RANDOM_SEED,
+        verbose=-1,
+    )
     tr_ctx = _load_split("train", ["B"] + meta["context_cols"])
-    m_ctx.fit(tr_ctx[meta["context_cols"]].to_numpy(dtype=np.float32), tr_ctx["B"].to_numpy(dtype=np.int32))
-    p_te_ctx = m_ctx.predict_proba(te[meta["context_cols"]].to_numpy(dtype=np.float32))[:, 1]
-    del tr_ctx, m_ctx; gc.collect()
+    m_ctx.fit(
+        tr_ctx[meta["context_cols"]].to_numpy(dtype=np.float32),
+        tr_ctx["B"].to_numpy(dtype=np.int32),
+    )
+    p_te_ctx = m_ctx.predict_proba(te[meta["context_cols"]].to_numpy(dtype=np.float32))[
+        :, 1
+    ]
+    del tr_ctx, m_ctx
+    gc.collect()
 
-    m_hst = LGBMClassifier(n_estimators=500, num_leaves=63, learning_rate=0.05, subsample=0.8, subsample_freq=1, colsample_bytree=0.8, objective="binary", n_jobs=SAFE_THREADS, random_state=RANDOM_SEED, verbose=-1)
+    m_hst = LGBMClassifier(
+        n_estimators=500,
+        num_leaves=63,
+        learning_rate=0.05,
+        subsample=0.8,
+        subsample_freq=1,
+        colsample_bytree=0.8,
+        objective="binary",
+        n_jobs=SAFE_THREADS,
+        random_state=RANDOM_SEED,
+        verbose=-1,
+    )
     tr_hst = _load_split("train", ["B"] + meta["history_cols"])
-    m_hst.fit(tr_hst[meta["history_cols"]].to_numpy(dtype=np.float32), tr_hst["B"].to_numpy(dtype=np.int32))
-    p_te_hst = m_hst.predict_proba(te[meta["history_cols"]].to_numpy(dtype=np.float32))[:, 1]
-    del tr_hst, m_hst; gc.collect()
+    m_hst.fit(
+        tr_hst[meta["history_cols"]].to_numpy(dtype=np.float32),
+        tr_hst["B"].to_numpy(dtype=np.int32),
+    )
+    p_te_hst = m_hst.predict_proba(te[meta["history_cols"]].to_numpy(dtype=np.float32))[
+        :, 1
+    ]
+    del tr_hst, m_hst
+    gc.collect()
 
     test_metrics = compute_all_metrics(y_te, p_te, u_te, threshold=best_thr)
     test_metrics_t05 = compute_all_metrics(y_te, p_te, u_te, threshold=0.5)
@@ -1311,7 +2078,13 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
 
     # Sequential results (Mode B) summary on test
     seq_rows = []
-    for label, p_arr in [("CONTEXT_ONLY_lgb", p_te_ctx), ("HISTORY_ONLY_lgb", p_te_hst), ("CHAMPION_SEQUENTIAL", p_te), ("baseline_prev_choice_p80", p_te_prev), ("baseline_smoothed_game", p_te_smooth)]:
+    for label, p_arr in [
+        ("CONTEXT_ONLY_lgb", p_te_ctx),
+        ("HISTORY_ONLY_lgb", p_te_hst),
+        ("CHAMPION_SEQUENTIAL", p_te),
+        ("baseline_prev_choice_p80", p_te_prev),
+        ("baseline_smoothed_game", p_te_smooth),
+    ]:
         mm = compute_all_metrics(y_te, p_arr, u_te, threshold=0.5)
         mm["mode"] = label
         seq_rows.append(mm)
@@ -1327,16 +2100,20 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
             continue
         m_ch = compute_all_metrics(y_te[mk], p_te[mk], u_te[mk], threshold=best_thr)
         m_cx = compute_all_metrics(y_te[mk], p_te_ctx[mk], u_te[mk], threshold=0.5)
-        hist_rows.append({
-            "history_bin": hb,
-            "n_rows": int(np.sum(mk)),
-            "champ_macro_ll": m_ch["macro_user_log_loss"],
-            "champ_acc": m_ch["accuracy"],
-            "champ_brier": m_ch["brier_score"],
-            "context_only_macro_ll": m_cx["macro_user_log_loss"],
-            "context_only_acc": m_cx["accuracy"],
-            "personalization_ll_gain": round(m_cx["macro_user_log_loss"] - m_ch["macro_user_log_loss"], 6),
-        })
+        hist_rows.append(
+            {
+                "history_bin": hb,
+                "n_rows": int(np.sum(mk)),
+                "champ_macro_ll": m_ch["macro_user_log_loss"],
+                "champ_acc": m_ch["accuracy"],
+                "champ_brier": m_ch["brier_score"],
+                "context_only_macro_ll": m_cx["macro_user_log_loss"],
+                "context_only_acc": m_cx["accuracy"],
+                "personalization_ll_gain": round(
+                    m_cx["macro_user_log_loss"] - m_ch["macro_user_log_loss"], 6
+                ),
+            }
+        )
     pd.DataFrame(hist_rows).to_csv(REP_DIR / "HISTORY_SIZE_ANALYSIS.csv", index=False)
 
     # Subgroup metrics on test
@@ -1371,7 +2148,9 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
         ("test: champion vs context_only", p_te_ctx),
         ("test: champion vs history_only", p_te_hst),
     ]:
-        br = _paired_user_bootstrap(y_te, p_ref, p_te, u_te, n_boot=2000, seed=RANDOM_SEED)
+        br = _paired_user_bootstrap(
+            y_te, p_ref, p_te, u_te, n_boot=2000, seed=RANDOM_SEED
+        )
         br["comparison"] = label
         boot_rows.append(br)
     pd.DataFrame(boot_rows).to_csv(REP_DIR / "BOOTSTRAP_RESULTS.csv", index=False)
@@ -1398,7 +2177,9 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
         "hyperparameters": hp_bundle["best_params"],
         "random_seed": RANDOM_SEED,
         "created_at_utc": _utc_now(),
-        "test_metrics": {k: v for k, v in test_metrics.items() if k != "confusion_matrix"},
+        "test_metrics": {
+            k: v for k, v in test_metrics.items() if k != "confusion_matrix"
+        },
         "python_version": sys.version.split()[0],
     }
     _atomic_json(ART_DIR / "metadata.json", metadata)
@@ -1441,44 +2222,67 @@ def stage_finalize_and_eval_test(meta: dict[str, Any], hp_bundle: dict[str, Any]
     for lo, hi in itertools.pairwise(edges_cal):
         mk = (p_te >= lo) & (p_te < hi if hi < 1.0 else p_te <= hi)
         if np.any(mk):
-            cal_bins.append({
-                "bin_low": round(float(lo), 4),
-                "bin_high": round(float(hi), 4),
-                "n": int(np.sum(mk)),
-                "mean_pred": round(float(np.mean(p_te[mk])), 6),
-                "mean_obs": round(float(np.mean(y_te[mk])), 6),
-            })
+            cal_bins.append(
+                {
+                    "bin_low": round(float(lo), 4),
+                    "bin_high": round(float(hi), 4),
+                    "n": int(np.sum(mk)),
+                    "mean_pred": round(float(np.mean(p_te[mk])), 6),
+                    "mean_obs": round(float(np.mean(y_te[mk])), 6),
+                }
+            )
     p_te_clip = np.clip(p_te, 1e-7, 1.0 - 1e-7)
-    df_u_anon = pd.DataFrame({
-        "u": u_te,
-        "y": y_te,
-        "p": p_te_clip,
-        "pred": (p_te >= best_thr).astype(np.int32),
-    })
+    df_u_anon = pd.DataFrame(
+        {
+            "u": u_te,
+            "y": y_te,
+            "p": p_te_clip,
+            "pred": (p_te >= best_thr).astype(np.int32),
+        }
+    )
     per_user_ll, per_user_acc, per_user_brier = [], [], []
     for _, g in df_u_anon.groupby("u", sort=False):
         gy, gp, gpr = g["y"].to_numpy(), g["p"].to_numpy(), g["pred"].to_numpy()
-        per_user_ll.append(round(float(-np.mean(gy * np.log(gp) + (1 - gy) * np.log(1.0 - gp))), 6))
+        per_user_ll.append(
+            round(float(-np.mean(gy * np.log(gp) + (1 - gy) * np.log(1.0 - gp))), 6)
+        )
         per_user_acc.append(round(float(np.mean(gy == gpr)), 6))
         per_user_brier.append(round(float(np.mean((gp - gy) ** 2)), 6))
-    _atomic_json(REP_DIR / "EVAL_CURVE_DATA.json", {
-        "note": "Anonymized aggregate curves & distributions saved once during authorized sealed test pass (zero participant IDs).",
-        "roc_fpr": [round(float(v), 5) for v in fpr_all[::step_roc]] + ([1.0] if fpr_all[-1] < 1.0 else []),
-        "roc_tpr": [round(float(v), 5) for v in tpr_all[::step_roc]] + ([1.0] if tpr_all[-1] < 1.0 else []),
-        "pr_recall": [round(float(v), 5) for v in rc_all[::step_pr]],
-        "pr_precision": [round(float(v), 5) for v in pr_all[::step_pr]],
-        "calibration_bins": cal_bins,
-        "confusion_matrix": cm,
-        "threshold": float(best_thr),
-        "per_user_log_loss_sorted": sorted(per_user_ll),
-        "per_user_accuracy_sorted": sorted(per_user_acc),
-        "per_user_brier_sorted": sorted(per_user_brier),
-    })
+    _atomic_json(
+        REP_DIR / "EVAL_CURVE_DATA.json",
+        {
+            "note": "Anonymized aggregate curves & distributions saved once during authorized sealed test pass (zero participant IDs).",
+            "roc_fpr": [round(float(v), 5) for v in fpr_all[::step_roc]]
+            + ([1.0] if fpr_all[-1] < 1.0 else []),
+            "roc_tpr": [round(float(v), 5) for v in tpr_all[::step_roc]]
+            + ([1.0] if tpr_all[-1] < 1.0 else []),
+            "pr_recall": [round(float(v), 5) for v in rc_all[::step_pr]],
+            "pr_precision": [round(float(v), 5) for v in pr_all[::step_pr]],
+            "calibration_bins": cal_bins,
+            "confusion_matrix": cm,
+            "threshold": float(best_thr),
+            "per_user_log_loss_sorted": sorted(per_user_ll),
+            "per_user_accuracy_sorted": sorted(per_user_acc),
+            "per_user_brier_sorted": sorted(per_user_brier),
+        },
+    )
 
     # Generate plots
-    _generate_plots(df_comp, pd.DataFrame(hist_rows), y_te, p_te, best_thr, feat_cols, champ_name)
-    _log_status("final_test", "COMPLETED", f"test_acc={test_metrics['accuracy']:.4f}, test_macro_ll={test_metrics['macro_user_log_loss']:.5f}, auc={test_metrics['roc_auc']:.4f}, size={model_size_mb}MB")
-    return {"test_metrics": test_metrics, "bench": bench, "metadata": metadata, "best_cal": best_cal, "champ_name": champ_name}
+    _generate_plots(
+        df_comp, pd.DataFrame(hist_rows), y_te, p_te, best_thr, feat_cols, champ_name
+    )
+    _log_status(
+        "final_test",
+        "COMPLETED",
+        f"test_acc={test_metrics['accuracy']:.4f}, test_macro_ll={test_metrics['macro_user_log_loss']:.5f}, auc={test_metrics['roc_auc']:.4f}, size={model_size_mb}MB",
+    )
+    return {
+        "test_metrics": test_metrics,
+        "bench": bench,
+        "metadata": metadata,
+        "best_cal": best_cal,
+        "champ_name": champ_name,
+    }
 
 
 def _generate_plots(
@@ -1497,46 +2301,82 @@ def _generate_plots(
     ax.barh(top["model"][::-1], top["macro_user_log_loss"][::-1], color="#2563eb")
     ax.set_xlabel("Validation Macro-User Log Loss (lower is better)")
     ax.set_title("CPC18 Validation Model Comparison (Top 10)")
-    fig.tight_layout(); fig.savefig(FIG_DIR / "model_comparison.png", dpi=140); plt.close(fig)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "model_comparison.png", dpi=140)
+    plt.close(fig)
 
     # 2. Performance vs History Size
     fig, ax = plt.subplots(figsize=(8, 4))
-    ax.plot(df_hist["history_bin"], df_hist["context_only_macro_ll"], marker="o", label="Context Only")
-    ax.plot(df_hist["history_bin"], df_hist["champ_macro_ll"], marker="s", label=f"Champion ({champ_name})")
+    ax.plot(
+        df_hist["history_bin"],
+        df_hist["context_only_macro_ll"],
+        marker="o",
+        label="Context Only",
+    )
+    ax.plot(
+        df_hist["history_bin"],
+        df_hist["champ_macro_ll"],
+        marker="s",
+        label=f"Champion ({champ_name})",
+    )
     ax.set_xlabel("Prior Eligible Participant Observations")
     ax.set_ylabel("Test Macro-User Log Loss")
     ax.set_title("CPC18 Performance vs Available History Size")
-    ax.legend(); ax.grid(alpha=0.3)
-    fig.tight_layout(); fig.savefig(FIG_DIR / "performance_vs_history_size.png", dpi=140); plt.close(fig)
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "performance_vs_history_size.png", dpi=140)
+    plt.close(fig)
 
     # 3. ROC curve
     fpr, tpr, _ = roc_curve(y_te, p_te)
     fig, ax = plt.subplots(figsize=(5.5, 5))
     ax.plot(fpr, tpr, label=f"ROC-AUC = {roc_auc_score(y_te, p_te):.4f}")
     ax.plot([0, 1], [0, 1], "k--", alpha=0.5)
-    ax.set_xlabel("False Positive Rate"); ax.set_ylabel("True Positive Rate")
-    ax.set_title("CPC18 Test ROC Curve"); ax.legend(); ax.grid(alpha=0.3)
-    fig.tight_layout(); fig.savefig(FIG_DIR / "roc_curve.png", dpi=140); plt.close(fig)
+    ax.set_xlabel("False Positive Rate")
+    ax.set_ylabel("True Positive Rate")
+    ax.set_title("CPC18 Test ROC Curve")
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "roc_curve.png", dpi=140)
+    plt.close(fig)
 
     # 4. PR curve
     pr, rc, _ = precision_recall_curve(y_te, p_te)
     fig, ax = plt.subplots(figsize=(5.5, 5))
     ax.plot(rc, pr, label=f"PR-AUC = {average_precision_score(y_te, p_te):.4f}")
-    ax.set_xlabel("Recall"); ax.set_ylabel("Precision")
-    ax.set_title("CPC18 Test Precision-Recall Curve"); ax.legend(); ax.grid(alpha=0.3)
-    fig.tight_layout(); fig.savefig(FIG_DIR / "pr_curve.png", dpi=140); plt.close(fig)
+    ax.set_xlabel("Recall")
+    ax.set_ylabel("Precision")
+    ax.set_title("CPC18 Test Precision-Recall Curve")
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "pr_curve.png", dpi=140)
+    plt.close(fig)
 
     # 5. Confusion matrix
     cm = confusion_matrix(y_te, (p_te >= thr).astype(np.int32))
     fig, ax = plt.subplots(figsize=(4.8, 4.2))
     im = ax.imshow(cm, cmap="Blues")
     for (r, c), v in np.ndenumerate(cm):
-        ax.text(c, r, f"{v:,}", ha="center", va="center", color="white" if v > cm.max() * 0.5 else "black")
-    ax.set_xticks([0, 1]); ax.set_yticks([0, 1])
-    ax.set_xticklabels(["Pred A (0)", "Pred B (1)"]); ax.set_yticklabels(["True A (0)", "True B (1)"])
+        ax.text(
+            c,
+            r,
+            f"{v:,}",
+            ha="center",
+            va="center",
+            color="white" if v > cm.max() * 0.5 else "black",
+        )
+    ax.set_xticks([0, 1])
+    ax.set_yticks([0, 1])
+    ax.set_xticklabels(["Pred A (0)", "Pred B (1)"])
+    ax.set_yticklabels(["True A (0)", "True B (1)"])
     ax.set_title(f"Test Confusion Matrix (thr={thr})")
     fig.colorbar(im, ax=ax, fraction=0.046)
-    fig.tight_layout(); fig.savefig(FIG_DIR / "confusion_matrix.png", dpi=140); plt.close(fig)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "confusion_matrix.png", dpi=140)
+    plt.close(fig)
 
     # 6. Calibration curve
     edges = np.linspace(0.0, 1.0, 16)
@@ -1549,18 +2389,29 @@ def _generate_plots(
     fig, ax = plt.subplots(figsize=(5.5, 5))
     ax.plot(xs, ys, marker="o", label=f"ECE = {_ece(y_te, p_te):.4f}")
     ax.plot([0, 1], [0, 1], "k--", alpha=0.5, label="Perfect")
-    ax.set_xlabel("Mean Predicted P(B)"); ax.set_ylabel("Observed Frequency of B")
-    ax.set_title("CPC18 Test Calibration Curve"); ax.legend(); ax.grid(alpha=0.3)
-    fig.tight_layout(); fig.savefig(FIG_DIR / "calibration_curve.png", dpi=140); plt.close(fig)
+    ax.set_xlabel("Mean Predicted P(B)")
+    ax.set_ylabel("Observed Frequency of B")
+    ax.set_title("CPC18 Test Calibration Curve")
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "calibration_curve.png", dpi=140)
+    plt.close(fig)
 
     # 7. Feature importance (from tuned LightGBM checkpoint)
     lgb_m = joblib.load(CKPT_DIR / "tuned_lightgbm.joblib")
-    imp = pd.Series(lgb_m.feature_importances_, index=feat_cols).sort_values(ascending=False).head(20)
+    imp = (
+        pd.Series(lgb_m.feature_importances_, index=feat_cols)
+        .sort_values(ascending=False)
+        .head(20)
+    )
     fig, ax = plt.subplots(figsize=(8.5, 5.5))
     ax.barh(imp.index[::-1], imp.values[::-1], color="#0f766e")
     ax.set_xlabel("Split Importance (LightGBM)")
     ax.set_title("Top 20 CPC18 Feature Importances")
-    fig.tight_layout(); fig.savefig(FIG_DIR / "feature_importance.png", dpi=140); plt.close(fig)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "feature_importance.png", dpi=140)
+    plt.close(fig)
 
 
 def run_full_pipeline(
@@ -1571,7 +2422,9 @@ def run_full_pipeline(
     require_training_authorization("cpc18_individual_risky_choice", authorization)
     t_total = time.perf_counter()
     REP_DIR.mkdir(parents=True, exist_ok=True)
-    res_check = run_resource_checks(CKPT_DIR, db_path=OPTUNA_DB if OPTUNA_DB.exists() else None)
+    res_check = run_resource_checks(
+        CKPT_DIR, db_path=OPTUNA_DB if OPTUNA_DB.exists() else None
+    )
     if not res_check["all_ok"]:
         raise RuntimeError(f"Resource safety check failed: {res_check}")
 
@@ -1587,7 +2440,11 @@ def run_full_pipeline(
             cm.save_manifest(mf)
 
         active_stages: tuple[str, ...] = ()
-        _log_status("pipeline", "START", f"threads={SAFE_THREADS}, ram_avail={psutil.virtual_memory().available/1e9:.2f}GB")
+        _log_status(
+            "pipeline",
+            "START",
+            f"threads={SAFE_THREADS}, ram_avail={psutil.virtual_memory().available / 1e9:.2f}GB",
+        )
         try:
             active_stages = ("DATA_VALIDATION", "FEATURE_GENERATION", "CACHE_CREATION")
             _mark(active_stages, "RUNNING")
@@ -1606,12 +2463,22 @@ def run_full_pipeline(
             _df_screen, df_abl = stage_screen_and_ablate(meta, force=force)
             _mark(active_stages, "COMPLETED")
 
-            active_stages = ("LIGHTGBM_TUNING", "XGBOOST_TUNING", "CATBOOST_TUNING", "FINAL_REFIT")
+            active_stages = (
+                "LIGHTGBM_TUNING",
+                "XGBOOST_TUNING",
+                "CATBOOST_TUNING",
+                "FINAL_REFIT",
+            )
             _mark(active_stages, "RUNNING")
             hp_bundle = stage_optuna_tune(meta, df_abl)
             _mark(active_stages, "COMPLETED")
 
-            active_stages = ("ENSEMBLE_SELECTION", "CALIBRATION", "ARTIFACT_EXPORT", "REPORT_GENERATION")
+            active_stages = (
+                "ENSEMBLE_SELECTION",
+                "CALIBRATION",
+                "ARTIFACT_EXPORT",
+                "REPORT_GENERATION",
+            )
             _mark(active_stages, "RUNNING")
             final = stage_finalize_and_eval_test(meta, hp_bundle)
             # Reload manifest so finalized sealed_test_receipt is preserved verbatim
@@ -1620,11 +2487,21 @@ def run_full_pipeline(
 
             total_sec = round(time.perf_counter() - t_total, 2)
             _log_status("pipeline", "COMPLETED", f"total_runtime_sec={total_sec}")
-            return {"total_runtime_sec": total_sec, "final": final, "meta": meta, "baselines": df_base.to_dict(orient="records"), "ablation": df_abl.to_dict(orient="records")}
+            return {
+                "total_runtime_sec": total_sec,
+                "final": final,
+                "meta": meta,
+                "baselines": df_base.to_dict(orient="records"),
+                "ablation": df_abl.to_dict(orient="records"),
+            }
         except KeyboardInterrupt:
             if active_stages:
                 _mark(active_stages, "INTERRUPTED")
-            _log_status("pipeline", "PAUSED_SAFELY", "interrupted cleanly at safe boundary; lock released")
+            _log_status(
+                "pipeline",
+                "PAUSED_SAFELY",
+                "interrupted cleanly at safe boundary; lock released",
+            )
             raise
         except Exception:
             if active_stages:

@@ -27,7 +27,9 @@ def build_risk_router(state: dict[str, Any]) -> APIRouter:
     def risk_choice_metadata() -> dict[str, Any]:
         pred: RiskChoicePredictor | None = state["risk_predictor"]
         if pred is None or not pred.is_loaded:
-            raise HTTPException(status_code=503, detail="Risk choice model artifact is not loaded.")
+            raise HTTPException(
+                status_code=503, detail="Risk choice model artifact is not loaded."
+            )
         raw = pred.metadata
         return {k: raw[k] for k in _SAFE_METADATA_KEYS if k in raw}
 
@@ -42,10 +44,14 @@ def build_risk_router(state: dict[str, Any]) -> APIRouter:
                 model_id="risk_choice_v1",
                 error_code="MODEL_UNAVAILABLE",
             )
-            raise HTTPException(status_code=503, detail="Risk choice model artifact is not loaded.")
+            raise HTTPException(
+                status_code=503, detail="Risk choice model artifact is not loaded."
+            )
         try:
             return RiskChoiceResponse(**pred.predict_request_bounded(req))
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=redact_text(str(exc), max_len=160)) from exc
+            raise HTTPException(
+                status_code=422, detail=redact_text(str(exc), max_len=160)
+            ) from exc
 
     return router

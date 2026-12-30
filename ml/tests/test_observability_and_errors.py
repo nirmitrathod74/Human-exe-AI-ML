@@ -42,7 +42,9 @@ from src.observability import (
 )
 
 # Unique synthetic secret canaries (never real secrets)
-CANARY_DB_URL = "postgresql+psycopg://canary_user:CANARY_DB_PASS_9911@localhost:5432/canary_db"
+CANARY_DB_URL = (
+    "postgresql+psycopg://canary_user:CANARY_DB_PASS_9911@localhost:5432/canary_db"
+)
 CANARY_AUTH = "Bearer CANARY_JWT_TOKEN_8822.payload.sig"
 CANARY_EMAIL = "canary_person_7733@example.org"
 CANARY_PHONE = "+1-555-867-5309"
@@ -54,7 +56,9 @@ CANARY_PATH = r"C:\Users\CanaryDev\secret_folder\model.bin"
 @pytest.fixture(autouse=True)
 def forbid_training(monkeypatch: pytest.MonkeyPatch) -> None:
     def _blocked(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("Training/optimization is strictly forbidden in Issue 05 tests")
+        raise AssertionError(
+            "Training/optimization is strictly forbidden in Issue 05 tests"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _blocked)
     monkeypatch.setattr(optuna.Study, "optimize", _blocked)
@@ -63,7 +67,9 @@ def forbid_training(monkeypatch: pytest.MonkeyPatch) -> None:
 def _capture_json_logs(level: str = "DEBUG"):
     buf = io.StringIO()
     metrics = OperationalMetrics()
-    cfg = ObservabilityConfig(log_level=level, log_format="json", environment="production")
+    cfg = ObservabilityConfig(
+        log_level=level, log_format="json", environment="production"
+    )
     configure_logging(cfg, stream=buf, metrics=metrics)
     return buf, metrics
 
@@ -75,7 +81,11 @@ def _parse_json_lines(buf: io.StringIO) -> list[dict]:
 
 def _make_app(tmp_path: Path, **sec_kwargs) -> FastAPI:
     db_url = f"sqlite:///{(tmp_path / 'obs_test.db').as_posix()}"
-    sec = APISecurityConfig(**sec_kwargs) if sec_kwargs else APISecurityConfig(rate_limit_enabled=False)
+    sec = (
+        APISecurityConfig(**sec_kwargs)
+        if sec_kwargs
+        else APISecurityConfig(rate_limit_enabled=False)
+    )
     app = create_app(database_url=db_url, security_config=sec)
     init_schema(app.state.ml_state["db_manager"].engine)
     return app
@@ -84,15 +94,29 @@ def _make_app(tmp_path: Path, **sec_kwargs) -> FastAPI:
 def test_1_2_20_21_json_format_utc_and_idempotent_init() -> None:
     buf, metrics = _capture_json_logs("INFO")
     # Calling configure_logging twice MUST NOT duplicate handlers
-    logger1 = configure_logging(ObservabilityConfig(log_level="INFO", log_format="json"), stream=buf, metrics=metrics)
-    logger2 = configure_logging(ObservabilityConfig(log_level="INFO", log_format="json"), stream=buf, metrics=metrics)
+    logger1 = configure_logging(
+        ObservabilityConfig(log_level="INFO", log_format="json"),
+        stream=buf,
+        metrics=metrics,
+    )
+    logger2 = configure_logging(
+        ObservabilityConfig(log_level="INFO", log_format="json"),
+        stream=buf,
+        metrics=metrics,
+    )
     assert logger1 is logger2
     assert len(logger1.handlers) == 1
 
     # Unrelated library logger untouched
     assert logging.getLogger("httpx").handlers != logger1.handlers
 
-    log_event("unit_check", component="test", status_code=200, duration_ms=12.5, secret_field=CANARY_ANSWER)
+    log_event(
+        "unit_check",
+        component="test",
+        status_code=200,
+        duration_ms=12.5,
+        secret_field=CANARY_ANSWER,
+    )
     events = _parse_json_lines(buf)
     assert len(events) == 1
     ev = events[0]
@@ -109,7 +133,15 @@ def test_3_4_5_6_request_id_validation_and_context_isolation() -> None:
     # Valid ID preserved
     assert validate_or_generate_request_id("req-valid-123456") == "req-valid-123456"
     # Newlines, control chars, short, overly long -> replaced safely
-    for bad in ("bad\ninjected", "bad\r\nid", "short", "x" * 128, "has spaces!!", "", None):
+    for bad in (
+        "bad\ninjected",
+        "bad\r\nid",
+        "short",
+        "x" * 128,
+        "has spaces!!",
+        "",
+        None,
+    ):
         generated = validate_or_generate_request_id(bad)
         assert "\n" not in generated and "\r" not in generated
         assert 8 <= len(generated) <= 64
@@ -135,7 +167,14 @@ def test_3_4_5_6_request_id_validation_and_context_isolation() -> None:
 def test_7_8_9_nested_secret_db_url_and_auth_redaction() -> None:
     raw = f"err db={CANARY_DB_URL} auth={CANARY_AUTH} mail={CANARY_EMAIL} phone={CANARY_PHONE} path={CANARY_PATH}"
     cleaned = redact_text(raw)
-    for canary in (CANARY_DB_URL, "CANARY_DB_PASS_9911", "CANARY_JWT_TOKEN_8822", CANARY_EMAIL, CANARY_PHONE, CANARY_PATH):
+    for canary in (
+        CANARY_DB_URL,
+        "CANARY_DB_PASS_9911",
+        "CANARY_JWT_TOKEN_8822",
+        CANARY_EMAIL,
+        CANARY_PHONE,
+        CANARY_PATH,
+    ):
         assert canary not in cleaned
 
     nested = {
@@ -152,7 +191,14 @@ def test_7_8_9_nested_secret_db_url_and_auth_redaction() -> None:
     }
     red = redact_value(nested)
     serialized = json.dumps(red)
-    for canary in (CANARY_ANSWER, CANARY_AUTH, CANARY_DECISION, CANARY_DB_URL, CANARY_EMAIL, "raw-uid-123"):
+    for canary in (
+        CANARY_ANSWER,
+        CANARY_AUTH,
+        CANARY_DECISION,
+        CANARY_DB_URL,
+        CANARY_EMAIL,
+        "raw-uid-123",
+    ):
         assert canary not in serialized
     assert red["safe_key"] == "ok"
 
@@ -166,11 +212,17 @@ def test_10_11_12_13_14_15_16_17_18_19_25_http_error_mapping_and_canaries(
     # Add synthetic failure routes strictly on isolated test app
     @app.get("/_test/unhandled")
     def _boom():
-        raise RuntimeError(f"boom {CANARY_DB_URL} {CANARY_AUTH} {CANARY_ANSWER} {CANARY_PATH}")
+        raise RuntimeError(
+            f"boom {CANARY_DB_URL} {CANARY_AUTH} {CANARY_ANSWER} {CANARY_PATH}"
+        )
 
     @app.get("/_test/sql_err")
     def _sql_boom():
-        raise OperationalError(f"SELECT '{CANARY_DECISION}'", {"p": CANARY_ANSWER}, Exception(CANARY_DB_URL))
+        raise OperationalError(
+            f"SELECT '{CANARY_DECISION}'",
+            {"p": CANARY_ANSWER},
+            Exception(CANARY_DB_URL),
+        )
 
     @app.get("/_test/db_unavail")
     def _db_unavail():
@@ -203,7 +255,13 @@ def test_10_11_12_13_14_15_16_17_18_19_25_http_error_mapping_and_canaries(
             ("/_test/forbidden", 403, "PERMISSION_DENIED"),
         ]
         for path, exp_status, exp_code in cases:
-            r = client.get(path, headers={"X-Request-ID": "valid-req-id-001", "Authorization": CANARY_AUTH})
+            r = client.get(
+                path,
+                headers={
+                    "X-Request-ID": "valid-req-id-001",
+                    "Authorization": CANARY_AUTH,
+                },
+            )
             assert r.status_code == exp_status
             body = r.json()
             assert body["error"]["code"] == exp_code
@@ -214,7 +272,9 @@ def test_10_11_12_13_14_15_16_17_18_19_25_http_error_mapping_and_canaries(
             assert r.headers.get("referrer-policy") == "no-referrer"
 
         # Validation error must not echo raw questionnaire answer canary
-        r_val = client.post("/v1/profile/personality", json={"responses": {"E1": CANARY_ANSWER}})
+        r_val = client.post(
+            "/v1/profile/personality", json={"responses": {"E1": CANARY_ANSWER}}
+        )
         assert r_val.status_code == 422
         assert r_val.json()["error"]["code"] == "VALIDATION_ERROR"
         assert CANARY_ANSWER not in r_val.text
@@ -228,7 +288,16 @@ def test_10_11_12_13_14_15_16_17_18_19_25_http_error_mapping_and_canaries(
     # Check stdout/stderr/structured JSON logs contain ZERO synthetic canaries!
     captured = capsys.readouterr()
     all_output = captured.out + captured.err + buf.getvalue()
-    for canary in (CANARY_DB_URL, "CANARY_DB_PASS_9911", CANARY_AUTH, CANARY_EMAIL, CANARY_PHONE, CANARY_ANSWER, CANARY_DECISION, CANARY_PATH):
+    for canary in (
+        CANARY_DB_URL,
+        "CANARY_DB_PASS_9911",
+        CANARY_AUTH,
+        CANARY_EMAIL,
+        CANARY_PHONE,
+        CANARY_ANSWER,
+        CANARY_DECISION,
+        CANARY_PATH,
+    ):
         assert canary not in all_output, f"Canary leaked into output: {canary}"
 
 
@@ -257,7 +326,9 @@ def test_18_25_rate_limit_headers_and_sensitive_no_store(tmp_path: Path) -> None
         assert r2.headers.get("x-content-type-options") == "nosniff"
 
 
-def test_22_23_24_logging_destination_failure_bounded_metrics_and_shutdown(tmp_path: Path) -> None:
+def test_22_23_24_logging_destination_failure_bounded_metrics_and_shutdown(
+    tmp_path: Path,
+) -> None:
     class _BrokenStream:
         closed = False
 
@@ -268,7 +339,11 @@ def test_22_23_24_logging_destination_failure_bounded_metrics_and_shutdown(tmp_p
             pass
 
     local_metrics = OperationalMetrics(max_status_keys=4)
-    configure_logging(ObservabilityConfig(log_level="INFO", log_format="json"), stream=_BrokenStream(), metrics=local_metrics)  # type: ignore[arg-type]
+    configure_logging(
+        ObservabilityConfig(log_level="INFO", log_format="json"),
+        stream=_BrokenStream(),
+        metrics=local_metrics,
+    )  # type: ignore[arg-type]
     # Logging failure MUST NOT raise
     log_event("should_not_crash", component="test")
     assert local_metrics.log_events_dropped == 1
@@ -305,7 +380,13 @@ def test_26_uvicorn_access_filter_strips_ip_and_query_string() -> None:
         pathname="",
         lineno=0,
         msg='%s - "%s %s HTTP/%s" %d',
-        args=("192.168.1.99:54321", "GET", f"/v1/decisions/history?token={CANARY_AUTH}&email={CANARY_EMAIL}", "1.1", 200),
+        args=(
+            "192.168.1.99:54321",
+            "GET",
+            f"/v1/decisions/history?token={CANARY_AUTH}&email={CANARY_EMAIL}",
+            "1.1",
+            200,
+        ),
         exc_info=None,
     )
     assert flt.filter(rec) is True
@@ -322,6 +403,7 @@ def test_27_28_concurrent_request_ids_and_dependency_recovery(tmp_path: Path) ->
 
     # Concurrent requests never mix request IDs
     with TestClient(app) as client:
+
         def _hit(i: int) -> bool:
             rid = f"conc-req-{i:06d}"
             r = client.get("/live", headers={"X-Request-ID": rid})

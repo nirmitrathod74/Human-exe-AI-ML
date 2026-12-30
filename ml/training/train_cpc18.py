@@ -37,17 +37,23 @@ def check_readiness(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
     cfg = load_yaml_config(config_path)
     ds = cfg["dataset"]
     raw_path = resolve_ml_path(ds["path"])
-    manifest_path = resolve_ml_path(ds.get("partition_manifest", str(DEFAULT_PARTITION_MANIFEST)))
+    manifest_path = resolve_ml_path(
+        ds.get("partition_manifest", str(DEFAULT_PARTITION_MANIFEST))
+    )
     chk = verify_file_checksum(raw_path, ds.get("sha256"))
 
     manifest_ok = False
     if manifest_path.exists():
-        validate_partition_manifest(pd.read_csv(manifest_path), enforce_official_counts=True)
+        validate_partition_manifest(
+            pd.read_csv(manifest_path), enforce_official_counts=True
+        )
         manifest_ok = True
 
     schema_ok = cfg["features"]["schema_version"] == COMBINED_SCHEMA_VERSION
     modes_ok = set(cfg["features"]["modes"]).issubset(set(VALID_FEATURE_MODES))
-    ready = bool(chk["exists"] and chk["checksum_ok"] and manifest_ok and schema_ok and modes_ok)
+    ready = bool(
+        chk["exists"] and chk["checksum_ok"] and manifest_ok and schema_ok and modes_ok
+    )
 
     return {
         "task": cfg["task_name"],
@@ -112,7 +118,9 @@ def evaluate(config_path: str = DEFAULT_CONFIG) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_base_parser("CPC18 Individual Risky-Choice ML Entry Point", DEFAULT_CONFIG)
+    parser = build_base_parser(
+        "CPC18 Individual Risky-Choice ML Entry Point", DEFAULT_CONFIG
+    )
     args = parser.parse_args(argv)
     validate_cli_flags(args)
 

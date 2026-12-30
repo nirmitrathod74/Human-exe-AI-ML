@@ -26,14 +26,20 @@ def test_risk_choice_endpoint_validation_errors():
     with TestClient(app) as client:
         # Invalid probability sum
         bad_payload = {
-            "gamble_a": [{"probability": 0.7, "payoff": 10}, {"probability": 0.7, "payoff": 0}],
+            "gamble_a": [
+                {"probability": 0.7, "payoff": 10},
+                {"probability": 0.7, "payoff": 0},
+            ],
             "gamble_b": [{"probability": 1.0, "payoff": 5}],
         }
         r = client.post("/v1/predict/risk-choice", json=bad_payload)
         assert r.status_code == 422
 
         # Empty distribution
-        empty_payload = {"gamble_a": [], "gamble_b": [{"probability": 1.0, "payoff": 5}]}
+        empty_payload = {
+            "gamble_a": [],
+            "gamble_b": [{"probability": 1.0, "payoff": 5}],
+        }
         r2 = client.post("/v1/predict/risk-choice", json=empty_payload)
         assert r2.status_code == 422
 
@@ -64,7 +70,11 @@ def test_personalized_and_personality_endpoints(tmp_path):
             "option_b_features": {"risk": 0.8, "financial_security": 0.2},
             "stated_questionnaire_prior": {"risk": 1.0},
         }
-        rp = client.post("/v1/predict/personalized-choice", headers={"X-Authenticated-User-Id": "test_user_api"}, json=p_req)
+        rp = client.post(
+            "/v1/predict/personalized-choice",
+            headers={"X-Authenticated-User-Id": "test_user_api"},
+            json=p_req,
+        )
         assert rp.status_code == 200
         body = rp.json()
         assert 0.0 <= body["score_choose_b"] <= 1.0
@@ -72,14 +82,20 @@ def test_personalized_and_personality_endpoints(tmp_path):
 
         # Verified IPIP-50 scoring check with all 50 valid item identifiers
         spec = load_verified_ipip50_spec()
-        pers_req = {"responses": {it.item_id: ((idx % 5) + 1) for idx, it in enumerate(spec.items)}}
+        pers_req = {
+            "responses": {
+                it.item_id: ((idx % 5) + 1) for idx, it in enumerate(spec.items)
+            }
+        }
         r_pers = client.post("/v1/profile/personality", json=pers_req)
         assert r_pers.status_code == 200
         p_body = r_pers.json()
         assert p_body["scale_id"] == "ipip_big5_50_goldberg_1992"
         assert p_body["scale_version"] == "1.0.0"
         assert p_body["verification_status"] == "VERIFIED_OFFICIAL_IPIP_ORI_ORG"
-        assert p_body["score_type"] == "normalized_scale_score_NOT_population_percentile"
+        assert (
+            p_body["score_type"] == "normalized_scale_score_NOT_population_percentile"
+        )
         assert set(p_body["domains"].keys()) == set(BIG_FIVE_DOMAINS)
         for dom_name in BIG_FIVE_DOMAINS:
             dom = p_body["domains"][dom_name]
@@ -108,7 +124,12 @@ def test_personality_endpoint_unavailable_config_returns_503(tmp_path):
         p_entry = next(m for m in models if m["id"] == "personality-scoring-ipip-50")
         assert p_entry["loaded"] is False
         assert p_entry["verification_status"] == "UNAVAILABLE_INVALID_CONFIG"
-        assert client.post("/v1/profile/personality", json={"responses": {"E1": 3}}).status_code == 503
+        assert (
+            client.post(
+                "/v1/profile/personality", json={"responses": {"E1": 3}}
+            ).status_code
+            == 503
+        )
 
 
 def test_risk_choice_valid_prediction_when_model_present():
@@ -117,9 +138,19 @@ def test_risk_choice_valid_prediction_when_model_present():
         if not h["risk_choice_model_loaded"]:
             return
         payload = {
-            "gamble_a": [{"probability": 0.5, "payoff": 100.0}, {"probability": 0.5, "payoff": 0.0}],
+            "gamble_a": [
+                {"probability": 0.5, "payoff": 100.0},
+                {"probability": 0.5, "payoff": 0.0},
+            ],
             "gamble_b": [{"probability": 1.0, "payoff": 40.0}],
-            "context": {"Feedback": 0, "Amb": 0, "Block": 1, "LotNumB": 1, "LotShapeB": "0", "Corr": 0.0},
+            "context": {
+                "Feedback": 0,
+                "Amb": 0,
+                "Block": 1,
+                "LotNumB": 1,
+                "LotShapeB": "0",
+                "Corr": 0.0,
+            },
         }
         r = client.post("/v1/predict/risk-choice", json=payload)
         assert r.status_code == 200

@@ -14,7 +14,9 @@ from src.utils.logging_utils import get_logger
 logger = get_logger("human_exe_ml.preprocess")
 
 
-def load_validated_raw_data(config_path: str | Path = "configs/data.yaml") -> tuple[pd.DataFrame, dict[str, Any]]:
+def load_validated_raw_data(
+    config_path: str | Path = "configs/data.yaml",
+) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Load raw CSV (preserving original csv_row_index) and JSON problems, excluding quarantined rows."""
     cfg = load_yaml(config_path)
     raw_dir = resolve_path(cfg["dataset"]["raw_dir"])
@@ -41,7 +43,12 @@ def load_validated_raw_data(config_path: str | Path = "configs/data.yaml") -> tu
             bad_indices = set(rej["csv_row_index"].astype(int).tolist())
             before = len(df)
             df = df[~df["csv_row_index"].isin(bad_indices)].copy()
-            logger.info("Excluded %d quarantined rows (kept %d/%d).", before - len(df), len(df), before)
+            logger.info(
+                "Excluded %d quarantined rows (kept %d/%d).",
+                before - len(df),
+                len(df),
+                before,
+            )
 
     # Sort safely without losing csv_row_index
     df = df.reset_index(drop=True)

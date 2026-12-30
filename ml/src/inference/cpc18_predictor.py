@@ -59,7 +59,9 @@ class ParticipantHistoryState:
             }
         return self.game_histories[game_id]
 
-    def _scope_features(self, buf: dict[str, list[float]], scope: str) -> dict[str, float]:
+    def _scope_features(
+        self, buf: dict[str, list[float]], scope: str
+    ) -> dict[str, float]:
         choices = buf["choices"]
         fbs = buf["feedback"]
         pays = buf["disp_payoffs"]
@@ -76,9 +78,15 @@ class ParticipantHistoryState:
             f"prior_trial_count_{scope}": float(cnt),
             f"prev_choice_b_{scope}": float(choices[-1]) if cnt >= 1 else float("nan"),
             f"prev_feedback_{scope}": float(fbs[-1]) if cnt >= 1 else float("nan"),
-            f"prev_displayed_payoff_{scope}": float(pays[-1]) if cnt >= 1 else float("nan"),
-            f"prev_displayed_forgone_{scope}": float(forgs[-1]) if cnt >= 1 else float("nan"),
-            f"prev_displayed_loss_{scope}": float(losses[-1]) if cnt >= 1 else float("nan"),
+            f"prev_displayed_payoff_{scope}": float(pays[-1])
+            if cnt >= 1
+            else float("nan"),
+            f"prev_displayed_forgone_{scope}": float(forgs[-1])
+            if cnt >= 1
+            else float("nan"),
+            f"prev_displayed_loss_{scope}": float(losses[-1])
+            if cnt >= 1
+            else float("nan"),
             f"hist_choice_b_rate_{scope}": _mean_finite(choices),
             f"hist_displayed_payoff_mean_{scope}": _mean_finite(pays),
             f"hist_choice_switch_rate_{scope}": _mean_finite(sws),
@@ -119,8 +127,12 @@ class ParticipantHistoryState:
         out.update(self._scope_features(subj_buf, "subj"))
         out["has_prior_game_obs"] = 1.0 if len(game_buf["choices"]) > 0 else 0.0
         out["has_prior_subj_obs"] = 1.0 if len(self.subj_choices) > 0 else 0.0
-        out["has_prior_game_feedback"] = 1.0 if any(np.isfinite(v) for v in game_buf["disp_payoffs"]) else 0.0
-        out["has_prior_subj_feedback"] = 1.0 if any(np.isfinite(v) for v in self.subj_disp_payoffs) else 0.0
+        out["has_prior_game_feedback"] = (
+            1.0 if any(np.isfinite(v) for v in game_buf["disp_payoffs"]) else 0.0
+        )
+        out["has_prior_subj_feedback"] = (
+            1.0 if any(np.isfinite(v) for v in self.subj_disp_payoffs) else 0.0
+        )
         return out
 
     def observe(
@@ -134,7 +146,9 @@ class ParticipantHistoryState:
         if actual_choice_b not in (0, 1):
             raise ValueError(f"actual_choice_b must be 0 or 1, got {actual_choice_b!r}")
         if feedback_available not in (0, 1):
-            raise ValueError(f"feedback_available must be 0 or 1, got {feedback_available!r}")
+            raise ValueError(
+                f"feedback_available must be 0 or 1, got {feedback_available!r}"
+            )
 
         b_val = float(actual_choice_b)
         fb_val = float(feedback_available)
@@ -144,7 +158,13 @@ class ParticipantHistoryState:
         else:
             d_pay = float("nan")
             d_loss = float("nan")
-        d_forg = float(forgone) if (feedback_available == 1 and forgone is not None and np.isfinite(forgone)) else float("nan")
+        d_forg = (
+            float(forgone)
+            if (
+                feedback_available == 1 and forgone is not None and np.isfinite(forgone)
+            )
+            else float("nan")
+        )
 
         # Across-game update
         if len(self.subj_choices) >= 1:
@@ -194,10 +214,14 @@ class CPC18Predictor:
         meta_path = self.artifact_dir / "metadata.json"
         if not meta_path.exists():
             raise FileNotFoundError(f"CPC18 metadata not found: {meta_path}")
-        self.metadata: dict[str, Any] = json.loads(meta_path.read_text(encoding="utf-8"))
+        self.metadata: dict[str, Any] = json.loads(
+            meta_path.read_text(encoding="utf-8")
+        )
         self.feature_columns: list[str] = list(self.metadata["feature_columns"])
         self.threshold: float = float(self.metadata["decision_threshold"])
-        self.calibration_method: str = str(self.metadata.get("calibration_method", "none"))
+        self.calibration_method: str = str(
+            self.metadata.get("calibration_method", "none")
+        )
         self.model_family: str = str(self.metadata["model_family"])
 
         model_file = self.artifact_dir / self.metadata["model_filename"]
@@ -208,9 +232,13 @@ class CPC18Predictor:
 
         self.model = self._load_model(model_file)
         cal_file = self.metadata.get("calibrator_filename")
-        self.calibrator = joblib.load(self.artifact_dir / cal_file) if cal_file else None
+        self.calibrator = (
+            joblib.load(self.artifact_dir / cal_file) if cal_file else None
+        )
         prep_file = self.metadata.get("preprocessor_filename")
-        self.preprocessor = joblib.load(self.artifact_dir / prep_file) if prep_file else None
+        self.preprocessor = (
+            joblib.load(self.artifact_dir / prep_file) if prep_file else None
+        )
 
     def _load_model(self, model_file: Path) -> Any:
         suffix = model_file.suffix.lower()
@@ -234,7 +262,9 @@ class CPC18Predictor:
             return p
         if self.calibration_method == "platt":
             logits = np.log(p / (1.0 - p)).reshape(-1, 1)
-            return np.clip(self.calibrator.predict_proba(logits)[:, 1], 1e-7, 1.0 - 1e-7)
+            return np.clip(
+                self.calibrator.predict_proba(logits)[:, 1], 1e-7, 1.0 - 1e-7
+            )
         if self.calibration_method == "isotonic":
             return np.clip(self.calibrator.predict(p), 1e-7, 1.0 - 1e-7)
         return p
@@ -249,11 +279,15 @@ class CPC18Predictor:
         raw_p = self.model.predict_proba(X)[:, 1]
         return self._apply_calibration(raw_p)
 
-    def predict_context_only(self, context_row: dict[str, Any]) -> dict[str, float | int]:
+    def predict_context_only(
+        self, context_row: dict[str, Any]
+    ) -> dict[str, float | int]:
         empty_state = initialize_participant_state("__cold_start__")
         return self.predict_next(empty_state, context_row)
 
-    def predict_next(self, state: ParticipantHistoryState, context_row: dict[str, Any]) -> dict[str, float | int]:
+    def predict_next(
+        self, state: ParticipantHistoryState, context_row: dict[str, Any]
+    ) -> dict[str, float | int]:
         """Predict P(B|X) strictly BEFORE observing the current trial's choice."""
         ctx_feats = compute_cpc18_context_row(context_row)
         temp_feats = state.build_temporal_dict(
@@ -262,10 +296,14 @@ class CPC18Predictor:
             game_order=int(context_row.get("Order", 1)),
             experimental_block=int(context_row.get("block", 1)),
             feedback_available=int(context_row.get("Feedback", 0)),
-            chrono_phase=int(context_row.get("Feedback", 0)) if str(context_row.get("Condition", "ByProb")) == "ByFB" else 0,
+            chrono_phase=int(context_row.get("Feedback", 0))
+            if str(context_row.get("Condition", "ByProb")) == "ByFB"
+            else 0,
         )
         merged = {**ctx_feats, **temp_feats}
-        row_df = pd.DataFrame([{c: merged.get(c, float("nan")) for c in self.feature_columns}])
+        row_df = pd.DataFrame(
+            [{c: merged.get(c, float("nan")) for c in self.feature_columns}]
+        )
         p_b = float(self.predict_batch(row_df)[0])
         return {
             "p_b": p_b,

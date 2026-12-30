@@ -75,7 +75,9 @@ class PersonalizedChoiceModel:
             else np.asarray(global_weights, dtype=np.float64).copy()
         )
         if self.global_weights.shape != (n_dim,):
-            raise ValueError(f"Expected global_weights shape ({n_dim},), got {self.global_weights.shape}")
+            raise ValueError(
+                f"Expected global_weights shape ({n_dim},), got {self.global_weights.shape}"
+            )
 
         self.global_l2 = float(global_l2)
         self.base_user_l2 = float(base_user_l2)
@@ -109,7 +111,9 @@ class PersonalizedChoiceModel:
 
     def get_user_weights(self, pseudonymous_user_id: str) -> np.ndarray:
         """Return effective weight vector (global + user_adjustment)."""
-        adj = self._user_adjustments.get(pseudonymous_user_id, np.zeros(len(self.dimensions), dtype=np.float64))
+        adj = self._user_adjustments.get(
+            pseudonymous_user_id, np.zeros(len(self.dimensions), dtype=np.float64)
+        )
         return self.global_weights + adj
 
     def get_user_version(self, pseudonymous_user_id: str) -> int:
@@ -203,6 +207,7 @@ class PersonalizedChoiceModel:
 
         # Optimize user_adjustment with L2 shrinkage toward zero
         g_w = self.global_weights
+
         def obj(delta: np.ndarray) -> tuple[float, np.ndarray]:
             z = np.clip(X @ (g_w + delta), -25.0, 25.0)
             p = expit(z)
@@ -213,7 +218,9 @@ class PersonalizedChoiceModel:
             grad = X.T @ (sample_w * (p - y)) + l2 * delta
             return float(nll + reg), grad
 
-        init = self._user_adjustments.get(uid, np.zeros(len(self.dimensions), dtype=np.float64)).copy()
+        init = self._user_adjustments.get(
+            uid, np.zeros(len(self.dimensions), dtype=np.float64)
+        ).copy()
         res = minimize(obj, init, jac=True, method="L-BFGS-B")
         new_adj = res.x.copy()
 
@@ -242,7 +249,9 @@ class PersonalizedChoiceModel:
         hist = self._user_history.get(pseudonymous_user_id, [])
         for snap in hist:
             if snap.version == target_version:
-                self._user_adjustments[pseudonymous_user_id] = snap.user_adjustment.copy()
+                self._user_adjustments[pseudonymous_user_id] = (
+                    snap.user_adjustment.copy()
+                )
                 self._user_evidence_counts[pseudonymous_user_id] = snap.evidence_count
                 return True
         return False

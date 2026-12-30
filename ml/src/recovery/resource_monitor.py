@@ -19,28 +19,32 @@ def check_disk_space(path: Path, min_free_gb: float = 2.0) -> dict[str, Any]:
     while not target.exists() and target != target.parent:
         target = target.parent
     usage = shutil.disk_usage(str(target))
-    free_gb = usage.free / (1024 ** 3)
+    free_gb = usage.free / (1024**3)
     return {
         "check": "disk_space",
         "path": str(target),
         "free_gb": round(free_gb, 2),
         "min_required_gb": min_free_gb,
         "ok": free_gb >= min_free_gb,
-        "remediation": None if free_gb >= min_free_gb else f"Free at least {min_free_gb:.1f} GB on {target}",
+        "remediation": None
+        if free_gb >= min_free_gb
+        else f"Free at least {min_free_gb:.1f} GB on {target}",
     }
 
 
 def check_ram(min_available_gb: float = 1.5) -> dict[str, Any]:
     vm = psutil.virtual_memory()
-    avail_gb = vm.available / (1024 ** 3)
-    total_gb = vm.total / (1024 ** 3)
+    avail_gb = vm.available / (1024**3)
+    total_gb = vm.total / (1024**3)
     return {
         "check": "ram",
         "total_gb": round(total_gb, 2),
         "available_gb": round(avail_gb, 2),
         "min_required_gb": min_available_gb,
         "ok": avail_gb >= min_available_gb,
-        "remediation": None if avail_gb >= min_available_gb else "Close heavy background apps or reduce batch/thread count",
+        "remediation": None
+        if avail_gb >= min_available_gb
+        else "Close heavy background apps or reduce batch/thread count",
     }
 
 
@@ -54,13 +58,20 @@ def check_directory_writable(path: Path) -> dict[str, Any]:
         "exists": exists,
         "writable": writable,
         "ok": writable,
-        "remediation": None if writable else f"Ensure current user has write permission on {check_target}",
+        "remediation": None
+        if writable
+        else f"Ensure current user has write permission on {check_target}",
     }
 
 
 def check_sqlite_readonly(db_path: Path) -> dict[str, Any]:
     if not db_path.exists():
-        return {"check": "optuna_db_access", "path": str(db_path), "ok": False, "reason": "db_missing"}
+        return {
+            "check": "optuna_db_access",
+            "path": str(db_path),
+            "ok": False,
+            "reason": "db_missing",
+        }
     uri = f"file:{db_path.resolve().as_posix()}?mode=ro"
     try:
         conn = sqlite3.connect(uri, uri=True, timeout=3.0)
@@ -69,7 +80,12 @@ def check_sqlite_readonly(db_path: Path) -> dict[str, Any]:
             ok = res == [("ok",)]
         finally:
             conn.close()
-        return {"check": "optuna_db_access", "path": str(db_path), "ok": ok, "quick_check": str(res)}
+        return {
+            "check": "optuna_db_access",
+            "path": str(db_path),
+            "ok": ok,
+            "quick_check": str(res),
+        }
     except sqlite3.Error as exc:
         return {
             "check": "optuna_db_access",

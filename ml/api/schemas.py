@@ -39,12 +39,16 @@ def _validate_dimension_map(
         if not math.isfinite(fv):
             raise ValueError(f"{field_name}[{k!r}] must be finite.")
         if fv < min_val or fv > max_val:
-            raise ValueError(f"{field_name}[{k!r}] must lie within [{min_val}, {max_val}].")
+            raise ValueError(
+                f"{field_name}[{k!r}] must lie within [{min_val}, {max_val}]."
+            )
         cleaned[k] = fv
     return cleaned
 
 
-def _validate_likert_map(raw: dict[str, object], *, allow_none: bool, field_name: str) -> dict[str, int | float | None]:
+def _validate_likert_map(
+    raw: dict[str, object], *, allow_none: bool, field_name: str
+) -> dict[str, int | float | None]:
     if len(raw) > 60:
         raise ValueError(f"{field_name} exceeds maximum item count.")
     cleaned: dict[str, int | float | None] = {}
@@ -60,7 +64,9 @@ def _validate_likert_map(raw: dict[str, object], *, allow_none: bool, field_name
             raise ValueError(f"{field_name} response cannot be boolean.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         if isinstance(v, float):
             if not math.isfinite(v) or not v.is_integer():
-                raise ValueError(f"{field_name} responses must be finite integers in [1, 5].")
+                raise ValueError(
+                    f"{field_name} responses must be finite integers in [1, 5]."
+                )
             iv = int(v)
         elif isinstance(v, int):
             iv = v
@@ -85,7 +91,13 @@ class PersonalizedChoiceRequest(BaseModel):
     def check_option_features(cls, v: object, info) -> dict[str, float | None]:  # type: ignore[no-untyped-def]
         if not isinstance(v, dict):
             raise ValueError("Option features must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
-        return _validate_dimension_map(v, allow_none=True, min_val=0.0, max_val=1.0, field_name=info.field_name or "features")
+        return _validate_dimension_map(
+            v,
+            allow_none=True,
+            min_val=0.0,
+            max_val=1.0,
+            field_name=info.field_name or "features",
+        )
 
     @field_validator("stated_questionnaire_prior", mode="before")
     @classmethod
@@ -94,7 +106,13 @@ class PersonalizedChoiceRequest(BaseModel):
             return None
         if not isinstance(v, dict):
             raise ValueError("stated_questionnaire_prior must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
-        out = _validate_dimension_map(v, allow_none=False, min_val=-1.0, max_val=1.0, field_name="stated_questionnaire_prior")
+        out = _validate_dimension_map(
+            v,
+            allow_none=False,
+            min_val=-1.0,
+            max_val=1.0,
+            field_name="stated_questionnaire_prior",
+        )
         return {k: float(val) for k, val in out.items() if val is not None}
 
 
@@ -143,7 +161,9 @@ class PreferencesUpdateRequest(BaseModel):
     def check_weights(cls, v: object) -> dict[str, float]:
         if not isinstance(v, dict):
             raise ValueError("stated_weights must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
-        out = _validate_dimension_map(v, allow_none=False, min_val=-1.0, max_val=1.0, field_name="stated_weights")
+        out = _validate_dimension_map(
+            v, allow_none=False, min_val=-1.0, max_val=1.0, field_name="stated_weights"
+        )
         return {k: float(val) for k, val in out.items() if val is not None}
 
 
@@ -163,7 +183,13 @@ class DecisionSubmitRequest(BaseModel):
     def check_option_features(cls, v: object, info) -> dict[str, float | None]:  # type: ignore[no-untyped-def]
         if not isinstance(v, dict):
             raise ValueError("Option features must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
-        return _validate_dimension_map(v, allow_none=True, min_val=0.0, max_val=1.0, field_name=info.field_name or "features")
+        return _validate_dimension_map(
+            v,
+            allow_none=True,
+            min_val=0.0,
+            max_val=1.0,
+            field_name=info.field_name or "features",
+        )
 
 
 class DecisionCorrectRequest(BaseModel):

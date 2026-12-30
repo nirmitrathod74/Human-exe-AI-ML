@@ -33,18 +33,54 @@ DIMENSION_SCALES: dict[str, tuple[float, float]] = {
 # Attribute meaning and direction metadata (separate from user preference sign).
 # Higher attribute value NEVER automatically implies "better" — the user's weight determines desirability.
 DIMENSION_METADATA: dict[str, dict[str, str]] = {
-    "financial_security":   {"unit": "normalized_0_1", "direction": "higher_means_more_security"},
-    "financial_upside":     {"unit": "normalized_0_1", "direction": "higher_means_more_upside_potential"},
-    "risk":                 {"unit": "normalized_0_1", "direction": "higher_means_more_uncertainty_cost"},
-    "independence":         {"unit": "normalized_0_1", "direction": "higher_means_more_autonomy"},
-    "career_growth":        {"unit": "normalized_0_1", "direction": "higher_means_faster_advancement"},
-    "learning_opportunity": {"unit": "normalized_0_1", "direction": "higher_means_more_learning"},
-    "family_alignment":     {"unit": "normalized_0_1", "direction": "higher_means_stronger_family_fit"},
-    "work_life_balance":    {"unit": "normalized_0_1", "direction": "higher_means_better_balance"},
-    "time_commitment":      {"unit": "normalized_0_1", "direction": "higher_means_more_time_cost"},
-    "flexibility":          {"unit": "normalized_0_1", "direction": "higher_means_more_flexibility"},
-    "stability":            {"unit": "normalized_0_1", "direction": "higher_means_more_predictability"},
-    "personal_interest":    {"unit": "normalized_0_1", "direction": "higher_means_stronger_interest"},
+    "financial_security": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_security",
+    },
+    "financial_upside": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_upside_potential",
+    },
+    "risk": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_uncertainty_cost",
+    },
+    "independence": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_autonomy",
+    },
+    "career_growth": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_faster_advancement",
+    },
+    "learning_opportunity": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_learning",
+    },
+    "family_alignment": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_stronger_family_fit",
+    },
+    "work_life_balance": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_better_balance",
+    },
+    "time_commitment": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_time_cost",
+    },
+    "flexibility": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_flexibility",
+    },
+    "stability": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_more_predictability",
+    },
+    "personal_interest": {
+        "unit": "normalized_0_1",
+        "direction": "higher_means_stronger_interest",
+    },
 }
 
 
@@ -70,7 +106,9 @@ def normalize_dimension_value(dim: str, value: float | None) -> float | None:
         raise ValueError(f"Non-finite value for dimension {dim!r}: {value!r}")
     lo, hi = DIMENSION_SCALES[dim]
     if v < lo or v > hi:
-        raise ValueError(f"Dimension {dim!r} value {v} outside allowed scale [{lo}, {hi}]")
+        raise ValueError(
+            f"Dimension {dim!r} value {v} outside allowed scale [{lo}, {hi}]"
+        )
     return (v - lo) / (hi - lo)
 
 

@@ -32,7 +32,9 @@ def normalize_display_text(text: object) -> str:
     if text is None or (isinstance(text, float) and math.isnan(text)):
         return ""
     s = unicodedata.normalize("NFC", str(text))
-    s = "".join(ch for ch in s if unicodedata.category(ch) != "Cc" or ch in (" ", "\t", "\n"))
+    s = "".join(
+        ch for ch in s if unicodedata.category(ch) != "Cc" or ch in (" ", "\t", "\n")
+    )
     return _WHITESPACE_RE.sub(" ", s).strip()
 
 

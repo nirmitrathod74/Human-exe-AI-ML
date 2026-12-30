@@ -32,7 +32,9 @@ PHASE2_DIR = ML_ROOT / "experiments" / "phase2"
 @pytest.fixture(autouse=True)
 def forbid_optimizer(monkeypatch: pytest.MonkeyPatch) -> None:
     def _blocked(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("scipy.optimize.minimize is strictly forbidden in Issue 06.1 tests")
+        raise AssertionError(
+            "scipy.optimize.minimize is strictly forbidden in Issue 06.1 tests"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _blocked)
 
@@ -51,7 +53,9 @@ def test_v4_schema_count_version_checksum_and_inactive_flag() -> None:
         assert keep_col in schema.feature_names
 
     # Frozen parent F0..F4 schemas must remain completely untouched
-    frozen = json.loads((PHASE2_DIR / "feature_level_columns.json").read_text(encoding="utf-8"))
+    frozen = json.loads(
+        (PHASE2_DIR / "feature_level_columns.json").read_text(encoding="utf-8")
+    )
     assert len(frozen["F0"]) == 90
     assert len(frozen["F1"]) == 135
     assert len(frozen["F2"]) == 157
@@ -77,9 +81,19 @@ def test_duplicate_equivalence_edge_cases_and_v4_parity() -> None:
         # Extreme magnitude outcomes
         ([(0.5, -1e6), (0.5, 1e6)], [(1.0, 1e9)]),
         # Multi-outcome skewed distribution with near-zero probability mass
-        ([(1e-7, -50.0), (0.3, -10.0), (0.7, 20.0)], [(0.25, -5.0), (0.25, 0.0), (0.5, 15.0)]),
+        (
+            [(1e-7, -50.0), (0.3, -10.0), (0.7, 20.0)],
+            [(0.25, -5.0), (0.25, 0.0), (0.5, 15.0)],
+        ),
     ]
-    ctx = {"Feedback": 1, "Amb": 0, "Block": 2, "LotNumB": 2, "LotShapeB": "Symm", "Corr": 0}
+    ctx = {
+        "Feedback": 1,
+        "Amb": 0,
+        "Block": 2,
+        "LotNumB": 2,
+        "LotShapeB": "Symm",
+        "Corr": 0,
+    }
     schema = get_v4_schema()
 
     for dist_a, dist_b in edge_cases:
@@ -97,14 +111,23 @@ def test_duplicate_equivalence_edge_cases_and_v4_parity() -> None:
 
 
 def test_invalid_inputs_rejected_and_dataframe_validation() -> None:
-    ctx = {"Feedback": 0, "Amb": 0, "Block": 1, "LotNumB": 1, "LotShapeB": "-", "Corr": 0}
+    ctx = {
+        "Feedback": 0,
+        "Amb": 0,
+        "Block": 1,
+        "LotNumB": 1,
+        "LotShapeB": "-",
+        "Corr": 0,
+    }
     with pytest.raises(ValueError):
         compute_pair_features_v4([], [(1.0, 5.0)], context=ctx)
     with pytest.raises(ValueError):
         compute_pair_features_v4([(1.0, float("nan"))], [(1.0, 5.0)], context=ctx)
 
     schema = get_v4_schema()
-    valid_row = compute_pair_features_v4([(1.0, 10.0)], [(0.5, 0.0), (0.5, 30.0)], context=ctx, schema=schema)
+    valid_row = compute_pair_features_v4(
+        [(1.0, 10.0)], [(0.5, 0.0), (0.5, 30.0)], context=ctx, schema=schema
+    )
     df = pd.DataFrame([valid_row])
     validate_feature_dataframe_v4(df, schema=schema, strict_order=True)
 
@@ -134,17 +157,23 @@ def test_incompatible_artifact_schemas_explicitly_rejected() -> None:
     )
     # Wrong version (e.g. V1/V2/V3) rejected
     with pytest.raises(SchemaCompatibilityError, match="version"):
-        check_artifact_schema_compatibility("risk_features_v2.0.0", schema.feature_names, target_schema=schema)
+        check_artifact_schema_compatibility(
+            "risk_features_v2.0.0", schema.feature_names, target_schema=schema
+        )
     # Wrong count (173 vs 169) rejected
     with pytest.raises(SchemaCompatibilityError, match="count"):
         check_artifact_schema_compatibility(
-            schema.version, (*schema.feature_names, *DROPPED_FEATURES_V4), target_schema=schema
+            schema.version,
+            (*schema.feature_names, *DROPPED_FEATURES_V4),
+            target_schema=schema,
         )
     # Reordered feature names rejected
     swapped = list(schema.feature_names)
     swapped[0], swapped[1] = swapped[1], swapped[0]
     with pytest.raises(SchemaCompatibilityError, match="ordering"):
-        check_artifact_schema_compatibility(schema.version, swapped, target_schema=schema)
+        check_artifact_schema_compatibility(
+            schema.version, swapped, target_schema=schema
+        )
     # Wrong checksum rejected
     with pytest.raises(SchemaCompatibilityError, match="checksum"):
         check_artifact_schema_compatibility(

@@ -16,7 +16,9 @@ from src.profiling.personality_scoring import (
 from src.utils.config import resolve_path
 
 
-def load_verified_ipip50_spec(config_path: str | Path = "configs/ipip_50_verified_key.json") -> PersonalityScaleSpec:
+def load_verified_ipip50_spec(
+    config_path: str | Path = "configs/ipip_50_verified_key.json",
+) -> PersonalityScaleSpec:
     """Load and strictly validate the officially verified 50-item IPIP Big-Five scoring key."""
     p = Path(config_path)
     if not p.is_absolute():
@@ -30,7 +32,9 @@ def load_verified_ipip50_spec(config_path: str | Path = "configs/ipip_50_verifie
 
     raw_items = raw.get("items")
     if not isinstance(raw_items, list) or len(raw_items) != 50:
-        got = len(raw_items) if isinstance(raw_items, list) else type(raw_items).__name__
+        got = (
+            len(raw_items) if isinstance(raw_items, list) else type(raw_items).__name__
+        )
         raise ValueError(f"Expected exactly 50 verified IPIP items, got {got}")
 
     seen_ids: set[str] = set()
@@ -47,15 +51,21 @@ def load_verified_ipip50_spec(config_path: str | Path = "configs/ipip_50_verifie
         if not item_id:
             raise ValueError(f"Empty item_id at index {idx}.")
         if item_id in seen_ids:
-            raise ValueError(f"Duplicate item_id detected in IPIP-50 config: {item_id!r}")
+            raise ValueError(
+                f"Duplicate item_id detected in IPIP-50 config: {item_id!r}"
+            )
         if domain not in domain_counts:
-            raise ValueError(f"Unknown personality domain {domain!r} for item {item_id!r}")
+            raise ValueError(
+                f"Unknown personality domain {domain!r} for item {item_id!r}"
+            )
         if not isinstance(rev, bool):
             raise ValueError(f"reverse_keyed must be boolean for item {item_id!r}")  # noqa: TRY004  # Config validation contract raises ValueError
 
         seen_ids.add(item_id)
         domain_counts[domain] += 1
-        parsed_items.append(ScaleKeyItem(item_id=item_id, domain=domain, reverse_keyed=rev))
+        parsed_items.append(
+            ScaleKeyItem(item_id=item_id, domain=domain, reverse_keyed=rev)
+        )
 
     for d, cnt in domain_counts.items():
         if cnt != 10:
@@ -64,13 +74,17 @@ def load_verified_ipip50_spec(config_path: str | Path = "configs/ipip_50_verifie
     min_v = int(raw["min_value"])
     max_v = int(raw["max_value"])
     if min_v >= max_v:
-        raise ValueError(f"Invalid response scale bounds: min_value={min_v}, max_value={max_v}")
+        raise ValueError(
+            f"Invalid response scale bounds: min_value={min_v}, max_value={max_v}"
+        )
 
     scale_id = str(raw.get("scale_id", "")).strip()
     scale_ver = str(raw.get("scale_version", "")).strip()
     ver_status = str(raw.get("verification_status", "")).strip()
     if not scale_id or not scale_ver or not ver_status:
-        raise ValueError("scale_id, scale_version, and verification_status must be non-empty.")
+        raise ValueError(
+            "scale_id, scale_version, and verification_status must be non-empty."
+        )
 
     min_comp = float(raw.get("min_completion_ratio", 0.8))
     if not (0.0 < min_comp <= 1.0):
@@ -111,7 +125,9 @@ def score_questionnaire_v2(
         if corrections:
             unknown_corr = [k for k in corrections if k not in valid_ids]
             if unknown_corr:
-                raise ValueError(f"Unknown correction item IDs for scale {spec.scale_id}: {unknown_corr}")
+                raise ValueError(
+                    f"Unknown correction item IDs for scale {spec.scale_id}: {unknown_corr}"
+                )
 
     effective = dict(responses)
     if corrections:
@@ -145,8 +161,12 @@ def score_questionnaire_v2(
             if not math.isfinite(fv):
                 raise ValueError(f"Non-finite response for item {it.item_id!r}: {v!r}")
             if fv < spec.min_value or fv > spec.max_value:
-                raise ValueError(f"Response {it.item_id}={fv} outside [{spec.min_value}, {spec.max_value}]")
-            scored.append((spec.max_value + spec.min_value - fv) if it.reverse_keyed else fv)
+                raise ValueError(
+                    f"Response {it.item_id}={fv} outside [{spec.min_value}, {spec.max_value}]"
+                )
+            scored.append(
+                (spec.max_value + spec.min_value - fv) if it.reverse_keyed else fv
+            )
 
         answered_count = len(scored)
         missing_count = expected_count - answered_count
@@ -165,7 +185,9 @@ def score_questionnaire_v2(
             }
         else:
             raw_mean = sum(scored) / answered_count
-            raw_sum = sum(scored)  # Exact sum over valid answered items (never fills missing with 0)
+            raw_sum = sum(
+                scored
+            )  # Exact sum over valid answered items (never fills missing with 0)
             norm01 = (raw_mean - spec.min_value) / (spec.max_value - spec.min_value)
             domains[domain] = {
                 "status": "SCORED",

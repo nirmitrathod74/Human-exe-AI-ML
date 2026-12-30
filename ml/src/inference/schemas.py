@@ -26,27 +26,43 @@ def _reject_bool_and_nonfinite(v: object, field_name: str) -> float:
 class OutcomePair(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    probability: float = Field(..., ge=0.0, le=1.0, description="Outcome probability in [0, 1]")
-    payoff: float = Field(..., description="Outcome payoff (may be negative for losses)")
+    probability: float = Field(
+        ..., ge=0.0, le=1.0, description="Outcome probability in [0, 1]"
+    )
+    payoff: float = Field(
+        ..., description="Outcome payoff (may be negative for losses)"
+    )
 
     @field_validator("probability", "payoff", mode="before")
     @classmethod
     def check_strict_finite(cls, v: object, info) -> float:  # type: ignore[no-untyped-def]
         fv = _reject_bool_and_nonfinite(v, info.field_name or "value")
         if info.field_name == "payoff" and abs(fv) > MAX_ABS_PAYOFF:
-            raise ValueError(f"payoff magnitude exceeds supported bound ({MAX_ABS_PAYOFF:.0e}).")
+            raise ValueError(
+                f"payoff magnitude exceeds supported bound ({MAX_ABS_PAYOFF:.0e})."
+            )
         return fv
 
 
 class GambleContext(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    Feedback: Literal[0, 1] = Field(default=0, description="0 = no feedback, 1 = feedback")
-    Amb: Literal[0, 1] = Field(default=0, description="0 = non-ambiguous, 1 = ambiguous")
+    Feedback: Literal[0, 1] = Field(
+        default=0, description="0 = no feedback, 1 = feedback"
+    )
+    Amb: Literal[0, 1] = Field(
+        default=0, description="0 = non-ambiguous, 1 = ambiguous"
+    )
     Block: int = Field(default=1, ge=1, le=20, description="Experimental block index")
-    LotNumB: int = Field(default=1, ge=1, le=50, description="Number of lottery outcomes in B")
-    LotShapeB: str = Field(default="-", max_length=16, description="Lottery shape descriptor for B")
-    Corr: float = Field(default=0.0, ge=-1.0, le=1.0, description="Outcome correlation condition")
+    LotNumB: int = Field(
+        default=1, ge=1, le=50, description="Number of lottery outcomes in B"
+    )
+    LotShapeB: str = Field(
+        default="-", max_length=16, description="Lottery shape descriptor for B"
+    )
+    Corr: float = Field(
+        default=0.0, ge=-1.0, le=1.0, description="Outcome correlation condition"
+    )
 
     @field_validator("Feedback", "Amb", mode="before")
     @classmethod
@@ -88,9 +104,13 @@ class RiskChoiceRequest(BaseModel):
         sum_a = sum(o.probability for o in self.gamble_a)
         sum_b = sum(o.probability for o in self.gamble_b)
         if abs(sum_a - 1.0) > PROB_SUM_TOL:
-            raise ValueError(f"gamble_a probabilities sum to {sum_a:.8f}, expected 1.0 (+/- {PROB_SUM_TOL}).")
+            raise ValueError(
+                f"gamble_a probabilities sum to {sum_a:.8f}, expected 1.0 (+/- {PROB_SUM_TOL})."
+            )
         if abs(sum_b - 1.0) > PROB_SUM_TOL:
-            raise ValueError(f"gamble_b probabilities sum to {sum_b:.8f}, expected 1.0 (+/- {PROB_SUM_TOL}).")
+            raise ValueError(
+                f"gamble_b probabilities sum to {sum_b:.8f}, expected 1.0 (+/- {PROB_SUM_TOL})."
+            )
         return self
 
 

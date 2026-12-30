@@ -44,17 +44,33 @@ def test_v2_weighted_quantiles_and_expected_shortfall():
 
 def test_v2_exact_cpt_deterministic_and_mixed():
     # Deterministic gain: 100% of 100 -> 100^0.88
-    u_gain = cpt_utility(np.array([100.0]), np.array([1.0]), alpha=0.88, beta=0.88, lam=2.25, gamma=0.65)
-    assert math.isclose(u_gain, 100.0 ** 0.88, rel_tol=1e-6)
+    u_gain = cpt_utility(
+        np.array([100.0]), np.array([1.0]), alpha=0.88, beta=0.88, lam=2.25, gamma=0.65
+    )
+    assert math.isclose(u_gain, 100.0**0.88, rel_tol=1e-6)
     # Deterministic loss: 100% of -100 -> -2.25 * 100^0.88
-    u_loss = cpt_utility(np.array([-100.0]), np.array([1.0]), alpha=0.88, beta=0.88, lam=2.25, gamma=0.65)
-    assert math.isclose(u_loss, -2.25 * (100.0 ** 0.88), rel_tol=1e-6)
+    u_loss = cpt_utility(
+        np.array([-100.0]), np.array([1.0]), alpha=0.88, beta=0.88, lam=2.25, gamma=0.65
+    )
+    assert math.isclose(u_loss, -2.25 * (100.0**0.88), rel_tol=1e-6)
 
 
 def test_v2_wasserstein_overlap_and_sosd():
     dist_a = [[0.5, 0.0], [0.5, 10.0]]
     dist_b = [[0.5, 10.0], [0.5, 20.0]]
-    feats = compute_pair_features_v2(dist_a, dist_b, context={"Feedback": 1, "Amb": 0, "Block": 2, "LotNumB": 2, "LotShapeB": "1", "Corr": 0}, feature_level="F4")
+    feats = compute_pair_features_v2(
+        dist_a,
+        dist_b,
+        context={
+            "Feedback": 1,
+            "Amb": 0,
+            "Block": 2,
+            "LotNumB": 2,
+            "LotShapeB": "1",
+            "Corr": 0,
+        },
+        feature_level="F4",
+    )
     assert math.isclose(feats["wasserstein_1"], 10.0, abs_tol=1e-6)
     assert math.isclose(feats["prob_overlap"], 0.5, abs_tol=1e-6)
     assert feats["b_sosd_a"] == 1.0
@@ -73,21 +89,35 @@ def test_personalization_v2_idempotency_correction_and_consistent_rollback():
     p_ab = eng.predict(uid, opt_a, opt_b)
     p_ba = eng.predict(uid, opt_b, opt_a)
     assert p_ab["cold_start_state"] == COLD_START_NO_DATA
-    assert math.isclose(p_ab["score_choose_b"] + p_ba["score_choose_b"], 1.0, abs_tol=1e-6)
+    assert math.isclose(
+        p_ab["score_choose_b"] + p_ba["score_choose_b"], 1.0, abs_tol=1e-6
+    )
 
     # First submission
-    r1 = eng.submit_decision(DecisionRecordV2("d1", uid, "s1", opt_a, opt_b, "B", personal_training_consent=True))
+    r1 = eng.submit_decision(
+        DecisionRecordV2(
+            "d1", uid, "s1", opt_a, opt_b, "B", personal_training_consent=True
+        )
+    )
     assert r1["accepted"] is True and r1["updated"] is True
     assert r1["evidence_count"] == 1
     v1 = r1["active_version"]
 
     # Duplicate decision_id MUST be rejected without inflating evidence count
-    r_dup = eng.submit_decision(DecisionRecordV2("d1", uid, "s1", opt_a, opt_b, "B", personal_training_consent=True))
+    r_dup = eng.submit_decision(
+        DecisionRecordV2(
+            "d1", uid, "s1", opt_a, opt_b, "B", personal_training_consent=True
+        )
+    )
     assert r_dup["duplicate"] is True
     assert eng.get_status(uid)["eligible_training_evidence"] == 1
 
     # Second decision
-    r2 = eng.submit_decision(DecisionRecordV2("d2", uid, "s2", opt_a, opt_b, "B", personal_training_consent=True))
+    r2 = eng.submit_decision(
+        DecisionRecordV2(
+            "d2", uid, "s2", opt_a, opt_b, "B", personal_training_consent=True
+        )
+    )
     assert r2["evidence_count"] == 2
 
     # Correction supersedes d1 (evidence stays 2, NOT 3!)
@@ -107,11 +137,17 @@ def test_sqlalchemy_sqlite_persistence_and_restart_survival():
     with SessionLocal() as s:
         repo = MLRepository(s)
         repo.record_consent("u_db", True, True, False, False)
-        _, created1 = repo.save_decision_idempotent("u_db", "dec_1", "sc_1", {"risk": 0.1}, {"risk": 0.8}, "B", True)
-        _, created2 = repo.save_decision_idempotent("u_db", "dec_1", "sc_1", {"risk": 0.1}, {"risk": 0.8}, "B", True)
+        _, created1 = repo.save_decision_idempotent(
+            "u_db", "dec_1", "sc_1", {"risk": 0.1}, {"risk": 0.8}, "B", True
+        )
+        _, created2 = repo.save_decision_idempotent(
+            "u_db", "dec_1", "sc_1", {"risk": 0.1}, {"risk": 0.8}, "B", True
+        )
         assert created1 is True
         assert created2 is False  # DB unique constraint / idempotency
-        repo.save_personal_model_version("u_db", 1, [0.1] * 12, ["dec_1"], note="initial")
+        repo.save_personal_model_version(
+            "u_db", 1, [0.1] * 12, ["dec_1"], note="initial"
+        )
         repo.correct_decision("u_db", "dec_1", "A")
         deleted = repo.delete_user_all_data("u_db")
         assert deleted["deleted"] is True
@@ -133,18 +169,33 @@ def test_api_v2_auth_fail_closed_and_no_prediction_side_effects(tmp_path):
 
         headers = {"X-Authenticated-User-Id": "api_v2_user"}
         # Grant personal training consent in DB first
-        assert client.put("/v1/consent", headers=headers, json={"profile_storage": True, "personal_training": True}).status_code == 200
+        assert (
+            client.put(
+                "/v1/consent",
+                headers=headers,
+                json={"profile_storage": True, "personal_training": True},
+            ).status_code
+            == 200
+        )
 
         # Explicit preference update
-        r_pref = client.put("/v1/profile/preferences", headers=headers, json={"stated_weights": {"risk": 1.5}})
+        r_pref = client.put(
+            "/v1/profile/preferences",
+            headers=headers,
+            json={"stated_weights": {"risk": 1.5}},
+        )
         assert r_pref.status_code == 200
 
         # Prediction is pure & reflects QUESTIONNAIRE_ONLY
-        r_pred = client.post("/v1/predict/personalized-choice", headers=headers, json={
-            "pseudonymous_user_id": "api_v2_user",
-            "option_a_features": {"risk": 0.1},
-            "option_b_features": {"risk": 0.9},
-        })
+        r_pred = client.post(
+            "/v1/predict/personalized-choice",
+            headers=headers,
+            json={
+                "pseudonymous_user_id": "api_v2_user",
+                "option_a_features": {"risk": 0.1},
+                "option_b_features": {"risk": 0.9},
+            },
+        )
         assert r_pred.status_code == 200
         assert r_pred.json()["status"] == "AWAITING_CONSENTED_USER_DATA"
         assert r_pred.json()["score_choose_b"] > 0.5
@@ -158,15 +209,34 @@ def test_api_v2_auth_fail_closed_and_no_prediction_side_effects(tmp_path):
             "actual_choice": "B",
             "personal_training_consent": True,
         }
-        assert client.post("/v1/decisions", headers=headers, json=payload).status_code == 200
-        assert client.post("/v1/decisions", headers=headers, json=payload).status_code == 409
+        assert (
+            client.post("/v1/decisions", headers=headers, json=payload).status_code
+            == 200
+        )
+        assert (
+            client.post("/v1/decisions", headers=headers, json=payload).status_code
+            == 409
+        )
 
         # Cleanup
-        assert client.delete("/v1/models/personal/data", headers=headers).status_code == 200
+        assert (
+            client.delete("/v1/models/personal/data", headers=headers).status_code
+            == 200
+        )
 
 
 def test_personality_v2_and_roadmap_robust_z():
-    spec = PersonalityScaleSpec("t", "1", "TEST_ONLY", 1, 5, (ScaleKeyItem("A1", "agreeableness", False), ScaleKeyItem("A2", "agreeableness", True)))
+    spec = PersonalityScaleSpec(
+        "t",
+        "1",
+        "TEST_ONLY",
+        1,
+        5,
+        (
+            ScaleKeyItem("A1", "agreeableness", False),
+            ScaleKeyItem("A2", "agreeableness", True),
+        ),
+    )
     out = score_questionnaire_v2({"A1": 5, "A2": 1}, spec, strict_item_ids=True)
     assert math.isclose(out["domains"]["agreeableness"]["normalized_0_100"], 100.0)
     with pytest.raises(ValueError):
@@ -176,4 +246,7 @@ def test_personality_v2_and_roadmap_robust_z():
     assert rz_zero["status"] == "ZERO_MAD_DIFFERENT" and rz_zero["robust_z"] is None
     rz = compute_robust_z_score(10.0, [1, 2, 3, 4, 5, 6, 7])
     assert rz["status"] == "COMPUTED" and rz["robust_z"] is not None
-    assert check_capability_readiness("memory_ranking", 0)["status"] == "AWAITING_CONSENTED_USER_DATA"
+    assert (
+        check_capability_readiness("memory_ranking", 0)["status"]
+        == "AWAITING_CONSENTED_USER_DATA"
+    )

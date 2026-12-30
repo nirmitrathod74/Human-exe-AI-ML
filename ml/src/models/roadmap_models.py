@@ -13,31 +13,57 @@ import numpy as np
 
 ROADMAP_CAPABILITIES: dict[str, dict[str, Any]] = {
     "memory_ranking": {
-        "features": ["query_similarity", "recency_days", "importance_tag", "domain_match"],
+        "features": [
+            "query_similarity",
+            "recency_days",
+            "importance_tag",
+            "domain_match",
+        ],
         "label": "relevance_feedback",
         "metrics": ["ndcg@5", "mrr"],
         "status": "AWAITING_CONSENTED_USER_DATA",
     },
     "task_completion": {
-        "features": ["task_type", "duration_estimate_min", "available_time_min", "historical_completion_rate", "days_to_deadline"],
+        "features": [
+            "task_type",
+            "duration_estimate_min",
+            "available_time_min",
+            "historical_completion_rate",
+            "days_to_deadline",
+        ],
         "label": "completed_before_deadline",
         "metrics": ["brier_score", "roc_auc", "log_loss"],
         "status": "AWAITING_CONSENTED_USER_DATA",
     },
     "goal_achievement": {
-        "features": ["milestone_velocity", "habit_streak", "time_remaining_days", "checkin_rate"],
+        "features": [
+            "milestone_velocity",
+            "habit_streak",
+            "time_remaining_days",
+            "checkin_rate",
+        ],
         "label": "achieved_by_horizon",
         "metrics": ["brier_score", "log_loss"],
         "status": "AWAITING_CONSENTED_USER_DATA",
     },
     "productivity": {
-        "features": ["focus_block_min", "context_switches", "energy_checkin", "task_complexity"],
+        "features": [
+            "focus_block_min",
+            "context_switches",
+            "energy_checkin",
+            "task_complexity",
+        ],
         "label": "self_reported_output_score",
         "metrics": ["rmse", "mae", "spearman_r"],
         "status": "AWAITING_CONSENTED_USER_DATA",
     },
     "recommendation": {
-        "features": ["user_priority_alignment", "effort_cost", "novelty", "context_match"],
+        "features": [
+            "user_priority_alignment",
+            "effort_cost",
+            "novelty",
+            "context_match",
+        ],
         "label": "accepted_or_rating",
         "metrics": ["ctr", "ndcg@5", "satisfaction"],
         "status": "AWAITING_CONSENTED_USER_DATA",
@@ -49,7 +75,12 @@ ROADMAP_CAPABILITIES: dict[str, dict[str, Any]] = {
         "status": "AWAITING_CONSENTED_USER_DATA",
     },
     "regret_prediction": {
-        "features": ["counterfactual_gap", "uncertainty", "irreversibility", "value_conflict"],
+        "features": [
+            "counterfactual_gap",
+            "uncertainty",
+            "irreversibility",
+            "value_conflict",
+        ],
         "label": "regret_rating_followup",
         "metrics": ["roc_auc", "brier_score"],
         "status": "AWAITING_CONSENTED_USER_DATA",
@@ -69,7 +100,9 @@ ROADMAP_CAPABILITIES: dict[str, dict[str, Any]] = {
 }
 
 
-def compute_robust_z_score(value: float, history: Sequence[float], min_history: int = 5) -> dict[str, Any]:
+def compute_robust_z_score(
+    value: float, history: Sequence[float], min_history: int = 5
+) -> dict[str, Any]:
     """Compute descriptive robust deviation from personal baseline using MAD.
 
     robust_z = 0.6745 * (x - median) / MAD
@@ -101,11 +134,15 @@ def compute_robust_z_score(value: float, history: Sequence[float], min_history: 
     }
 
 
-def check_capability_readiness(capability_name: str, n_labelled_records: int = 0, min_required: int = 100) -> dict[str, Any]:
+def check_capability_readiness(
+    capability_name: str, n_labelled_records: int = 0, min_required: int = 100
+) -> dict[str, Any]:
     if capability_name not in ROADMAP_CAPABILITIES:
         raise ValueError(f"Unknown roadmap capability: {capability_name!r}")
     spec = ROADMAP_CAPABILITIES[capability_name]
-    ready = (capability_name == "behavioural_anomaly_detection") or (n_labelled_records >= min_required)
+    ready = (capability_name == "behavioural_anomaly_detection") or (
+        n_labelled_records >= min_required
+    )
     return {
         "capability": capability_name,
         "ready_for_training": ready,

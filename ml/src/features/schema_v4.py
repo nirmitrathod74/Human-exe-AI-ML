@@ -26,7 +26,9 @@ import pandas as pd
 from src.features.risk_features_v2 import compute_pair_features_v2
 
 ML_ROOT = Path(__file__).resolve().parent.parent.parent
-PHASE2_FEATURE_COLS_PATH = ML_ROOT / "experiments" / "phase2" / "feature_level_columns.json"
+PHASE2_FEATURE_COLS_PATH = (
+    ML_ROOT / "experiments" / "phase2" / "feature_level_columns.json"
+)
 
 SCHEMA_VERSION_V4 = "risk_features_v4.0.0"
 PARENT_SCHEMA_KEY = "F4"
@@ -39,7 +41,9 @@ REDUNDANT_FEATURE_PAIRS_V4: tuple[tuple[str, str], ...] = (
     ("A_moments_undefined", "A_is_deterministic"),
     ("B_moments_undefined", "B_is_deterministic"),
 )
-DROPPED_FEATURES_V4: tuple[str, ...] = tuple(drop for drop, _ in REDUNDANT_FEATURE_PAIRS_V4)
+DROPPED_FEATURES_V4: tuple[str, ...] = tuple(
+    drop for drop, _ in REDUNDANT_FEATURE_PAIRS_V4
+)
 
 
 class SchemaCompatibilityError(ValueError):
@@ -85,7 +89,9 @@ def load_frozen_parent_features(feature_cols_path: Path | None = None) -> list[s
     data = json.loads(path.read_text(encoding="utf-8"))
     f4_cols = list(data[PARENT_SCHEMA_KEY])
     if len(f4_cols) != 173:
-        raise SchemaCompatibilityError(f"Expected 173 frozen F4 features, found {len(f4_cols)}")
+        raise SchemaCompatibilityError(
+            f"Expected 173 frozen F4 features, found {len(f4_cols)}"
+        )
     return f4_cols
 
 
@@ -96,15 +102,21 @@ def get_v4_schema(feature_cols_path: Path | None = None) -> FeatureSchema:
 
     for drop_col, keep_col in REDUNDANT_FEATURE_PAIRS_V4:
         if drop_col not in f4_cols:
-            raise SchemaCompatibilityError(f"Dropped feature missing from parent F4: {drop_col}")
+            raise SchemaCompatibilityError(
+                f"Dropped feature missing from parent F4: {drop_col}"
+            )
         if keep_col not in f4_cols:
-            raise SchemaCompatibilityError(f"Retained feature missing from parent F4: {keep_col}")
+            raise SchemaCompatibilityError(
+                f"Retained feature missing from parent F4: {keep_col}"
+            )
 
     v4_cols = tuple(col for col in f4_cols if col not in drop_set)
     if len(set(v4_cols)) != len(v4_cols):
         raise SchemaCompatibilityError("Duplicate feature names detected in V4 schema")
     if len(v4_cols) != 169:
-        raise SchemaCompatibilityError(f"Expected 169 features in V4 schema, got {len(v4_cols)}")
+        raise SchemaCompatibilityError(
+            f"Expected 169 features in V4 schema, got {len(v4_cols)}"
+        )
 
     checksum = compute_schema_checksum(
         SCHEMA_VERSION_V4, v4_cols, CATEGORICAL_FEATURES_V4, DROPPED_FEATURES_V4
@@ -124,7 +136,10 @@ def get_v4_schema(feature_cols_path: Path | None = None) -> FeatureSchema:
 def verify_schema_checksum(schema: FeatureSchema) -> bool:
     """Return True iff the schema checksum matches its canonical contents."""
     expected = compute_schema_checksum(
-        schema.version, schema.feature_names, schema.categorical_features, schema.dropped_features
+        schema.version,
+        schema.feature_names,
+        schema.categorical_features,
+        schema.dropped_features,
     )
     return schema.checksum == expected
 
@@ -138,7 +153,9 @@ def verify_duplicate_equivalence(
     results: dict[str, bool] = {}
     for drop_col, keep_col in pairs:
         if drop_col not in df.columns or keep_col not in df.columns:
-            raise SchemaCompatibilityError(f"Cannot verify pair ({drop_col}, {keep_col}): column missing")
+            raise SchemaCompatibilityError(
+                f"Cannot verify pair ({drop_col}, {keep_col}): column missing"
+            )
         a = df[drop_col].to_numpy(dtype=np.float64)
         b = df[keep_col].to_numpy(dtype=np.float64)
         eq = bool(np.allclose(a, b, atol=atol, rtol=0.0, equal_nan=True))
@@ -146,7 +163,9 @@ def verify_duplicate_equivalence(
     return results
 
 
-def _assert_pair_equivalence_dict(feat_dict: dict[str, Any], atol: float = 1e-12) -> None:
+def _assert_pair_equivalence_dict(
+    feat_dict: dict[str, Any], atol: float = 1e-12
+) -> None:
     for drop_col, keep_col in REDUNDANT_FEATURE_PAIRS_V4:
         va = float(feat_dict[drop_col])
         vb = float(feat_dict[keep_col])
@@ -188,7 +207,9 @@ def compute_pair_features_v4(
         if col not in target_schema.categorical_features:
             fval = float(val)
             if not math.isfinite(fval):
-                raise SchemaCompatibilityError(f"Non-finite value for numeric V4 feature '{col}': {val!r}")
+                raise SchemaCompatibilityError(
+                    f"Non-finite value for numeric V4 feature '{col}': {val!r}"
+                )
             ordered[col] = fval
         else:
             ordered[col] = str(val)
@@ -228,13 +249,17 @@ def build_feature_dataframe_v4(
             "LotShapeB": lot_shape_eff,
             "Corr": getattr(rec, "Corr", 0),
         }
-        row = compute_pair_features_v4(dist_a, dist_b_eff, context=context, schema=target_schema)
+        row = compute_pair_features_v4(
+            dist_a, dist_b_eff, context=context, schema=target_schema
+        )
         row["csv_row_index"] = ridx
         rows.append(row)
 
     out_cols = ["csv_row_index", *target_schema.feature_names]
     out_df = pd.DataFrame(rows)[out_cols]
-    validate_feature_dataframe_v4(out_df[list(target_schema.feature_names)], schema=target_schema)
+    validate_feature_dataframe_v4(
+        out_df[list(target_schema.feature_names)], schema=target_schema
+    )
     return out_df
 
 
@@ -250,7 +275,9 @@ def validate_feature_dataframe_v4(
     expected = list(target_schema.feature_names)
 
     if len(cols) != len(set(cols)):
-        raise SchemaCompatibilityError("Input DataFrame contains duplicate column names")
+        raise SchemaCompatibilityError(
+            "Input DataFrame contains duplicate column names"
+        )
 
     missing = [c for c in expected if c not in cols]
     extra = [c for c in cols if c not in expected]
@@ -261,19 +288,27 @@ def validate_feature_dataframe_v4(
         )
 
     if strict_order and cols != expected:
-        raise SchemaCompatibilityError("Feature column order does not match canonical V4 ordering")
+        raise SchemaCompatibilityError(
+            "Feature column order does not match canonical V4 ordering"
+        )
 
     cat_set = set(target_schema.categorical_features)
     for col in expected:
         if col in cat_set:
             if not allow_nan and df[col].isna().any():
-                raise SchemaCompatibilityError(f"Missing values in categorical feature '{col}'")
+                raise SchemaCompatibilityError(
+                    f"Missing values in categorical feature '{col}'"
+                )
             continue
         vals = pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=np.float64)
         if not allow_nan and np.isnan(vals).any():
-            raise SchemaCompatibilityError(f"NaN or non-numeric values in numeric feature '{col}'")
+            raise SchemaCompatibilityError(
+                f"NaN or non-numeric values in numeric feature '{col}'"
+            )
         if np.isinf(vals).any():
-            raise SchemaCompatibilityError(f"Infinite values in numeric feature '{col}'")
+            raise SchemaCompatibilityError(
+                f"Infinite values in numeric feature '{col}'"
+            )
 
 
 def check_artifact_schema_compatibility(

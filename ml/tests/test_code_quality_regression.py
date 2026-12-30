@@ -29,10 +29,14 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 @pytest.fixture(autouse=True)
 def forbid_training_and_optimization(monkeypatch: pytest.MonkeyPatch) -> None:
     def _blocked_opt(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("scipy.optimize.minimize forbidden in Issue 02 regression tests")
+        raise AssertionError(
+            "scipy.optimize.minimize forbidden in Issue 02 regression tests"
+        )
 
     def _blocked_study(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise AssertionError("optuna.Study.optimize forbidden in Issue 02 regression tests")
+        raise AssertionError(
+            "optuna.Study.optimize forbidden in Issue 02 regression tests"
+        )
 
     monkeypatch.setattr(scipy.optimize, "minimize", _blocked_opt)
     monkeypatch.setattr(optuna.Study, "optimize", _blocked_study)
@@ -81,14 +85,20 @@ def test_7_to_10_configs_schemas_and_metadata_readable() -> None:
     assert COMBINED_SCHEMA_VERSION == "cpc18_combined_v1.0.0"
 
     # Existing Issue 08 cache metadata remains readable
-    cache_meta = json.loads((ROOT_DIR / "experiments" / "issue08" / "cache" / "cache_meta.json").read_text(encoding="utf-8"))
+    cache_meta = json.loads(
+        (ROOT_DIR / "experiments" / "issue08" / "cache" / "cache_meta.json").read_text(
+            encoding="utf-8"
+        )
+    )
     assert cache_meta["total_rows"] == 694500
     assert len(cache_meta["context_cols"]) == 41
     assert len(cache_meta["history_cols"]) == 52
 
     # Existing API schemas importable cleanly
     api_schemas = importlib.import_module("api.schemas")
-    assert hasattr(api_schemas, "RiskChoiceRequest") or hasattr(api_schemas, "HealthResponse")
+    assert hasattr(api_schemas, "RiskChoiceRequest") or hasattr(
+        api_schemas, "HealthResponse"
+    )
 
 
 def test_11_to_13_recovery_cli_compatible_and_no_writes() -> None:
@@ -114,9 +124,25 @@ def test_15_existing_math_functions_preserve_outputs() -> None:
     from datetime import datetime, timedelta
 
     now = datetime(2026, 1, 1, tzinfo=UTC)
-    assert math.isclose(compute_recency_weight(now.isoformat(), half_life_days=30.0, ref_dt=now), 1.0, abs_tol=1e-9)
-    assert math.isclose(compute_recency_weight((now - timedelta(days=30)).isoformat(), half_life_days=30.0, ref_dt=now), 0.5, abs_tol=1e-9)
-    assert math.isclose(compute_recency_weight((now - timedelta(days=60)).isoformat(), half_life_days=30.0, ref_dt=now), 0.25, abs_tol=1e-9)
+    assert math.isclose(
+        compute_recency_weight(now.isoformat(), half_life_days=30.0, ref_dt=now),
+        1.0,
+        abs_tol=1e-9,
+    )
+    assert math.isclose(
+        compute_recency_weight(
+            (now - timedelta(days=30)).isoformat(), half_life_days=30.0, ref_dt=now
+        ),
+        0.5,
+        abs_tol=1e-9,
+    )
+    assert math.isclose(
+        compute_recency_weight(
+            (now - timedelta(days=60)).isoformat(), half_life_days=30.0, ref_dt=now
+        ),
+        0.25,
+        abs_tol=1e-9,
+    )
 
     # MAD robust-z sanity
     rz = compute_robust_z_score(10.0, [1.0, 2.0, 3.0, 4.0, 5.0])

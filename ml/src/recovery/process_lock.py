@@ -54,7 +54,10 @@ def _is_lock_owner_alive(record: LockRecord) -> bool:
             return False
         actual_ct = round(float(proc.create_time()), 3)
         # Allow tiny float tolerance (<= 1.0s) for OS clock granularity
-        return not (record.pid_create_time > 0.0 and abs(actual_ct - record.pid_create_time) > 1.0)
+        return not (
+            record.pid_create_time > 0.0
+            and abs(actual_ct - record.pid_create_time) > 1.0
+        )
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return False
 
@@ -106,7 +109,9 @@ class ProcessLock:
                     pass
                 time.sleep(0.05)
 
-        raise ProcessLockError(f"Failed to acquire lock at {self.lock_path} after stale cleanup")
+        raise ProcessLockError(
+            f"Failed to acquire lock at {self.lock_path} after stale cleanup"
+        )
 
     def _read_existing(self) -> LockRecord | None:
         try:
@@ -123,7 +128,9 @@ class ProcessLock:
             try:
                 age = time.time() - self.lock_path.stat().st_mtime
                 if age < 5.0:
-                    raise ProcessLockError(f"Unreadable fresh lock file at {self.lock_path}")
+                    raise ProcessLockError(
+                        f"Unreadable fresh lock file at {self.lock_path}"
+                    )
             except FileNotFoundError:
                 pass
             return None
@@ -133,7 +140,11 @@ class ProcessLock:
             return
         try:
             existing = self._read_existing()
-            if existing is not None and existing.pid == os.getpid() and existing.run_id == self.run_id:
+            if (
+                existing is not None
+                and existing.pid == os.getpid()
+                and existing.run_id == self.run_id
+            ):
                 self.lock_path.unlink(missing_ok=True)
         finally:
             self._held = False

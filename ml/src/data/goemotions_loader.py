@@ -30,7 +30,9 @@ from src.data.text_normalization import (
 
 ML_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_GOEMOTIONS_DIR = ML_ROOT / "data" / "external" / "goemotions"
-DEFAULT_CLEAN_MANIFEST = ML_ROOT / "reports" / "datasets" / "goemotions_clean_eval_manifest_v2.json"
+DEFAULT_CLEAN_MANIFEST = (
+    ML_ROOT / "reports" / "datasets" / "goemotions_clean_eval_manifest_v2.json"
+)
 EXPECTED_NUM_LABELS = 28
 
 
@@ -64,9 +66,15 @@ def load_emotion_labels(path: Path) -> tuple[str, ...]:
     """Load and validate the official 28 GoEmotions emotion labels."""
     if not path.exists():
         raise GoEmotionsDataError(f"Emotions label file not found: {path}")
-    labels = tuple(line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    labels = tuple(
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    )
     if len(labels) != EXPECTED_NUM_LABELS:
-        raise GoEmotionsDataError(f"Expected {EXPECTED_NUM_LABELS} labels, got {len(labels)}")
+        raise GoEmotionsDataError(
+            f"Expected {EXPECTED_NUM_LABELS} labels, got {len(labels)}"
+        )
     if len(set(labels)) != len(labels):
         raise GoEmotionsDataError("Duplicate emotion labels detected in emotions.txt")
     if "neutral" not in labels:
@@ -84,7 +92,9 @@ def text_duplicate_key(text: object) -> str:
     return canonical_dedup_key(text)
 
 
-def parse_label_ids(raw: object, num_labels: int = EXPECTED_NUM_LABELS) -> tuple[int, ...]:
+def parse_label_ids(
+    raw: object, num_labels: int = EXPECTED_NUM_LABELS
+) -> tuple[int, ...]:
     """Parse a comma-separated GoEmotions label field into sorted unique valid integer IDs."""
     if raw is None or (isinstance(raw, float) and np.isnan(raw)):
         raise GoEmotionsDataError("Missing label string in GoEmotions row")
@@ -100,9 +110,13 @@ def parse_label_ids(raw: object, num_labels: int = EXPECTED_NUM_LABELS) -> tuple
             raise GoEmotionsDataError(f"Non-integer label token {token!r} in {raw!r}")
         idx = int(tok)
         if idx < 0 or idx >= num_labels:
-            raise GoEmotionsDataError(f"Label ID {idx} out of range [0, {num_labels - 1}]")
+            raise GoEmotionsDataError(
+                f"Label ID {idx} out of range [0, {num_labels - 1}]"
+            )
         if idx in seen:
-            raise GoEmotionsDataError(f"Duplicate label ID {idx} in row label field {raw!r}")
+            raise GoEmotionsDataError(
+                f"Duplicate label ID {idx} in row label field {raw!r}"
+            )
         seen.add(idx)
         ids.append(idx)
     return tuple(sorted(ids))
@@ -121,10 +135,14 @@ def encode_multihot(
         seen: set[int] = set()
         for lbl in ids:
             if not isinstance(lbl, (int, np.integer)) or isinstance(lbl, bool):
-                raise GoEmotionsDataError(f"Invalid label type at row {row_idx}: {lbl!r}")
+                raise GoEmotionsDataError(
+                    f"Invalid label type at row {row_idx}: {lbl!r}"
+                )
             idx = int(lbl)
             if idx < 0 or idx >= num_labels:
-                raise GoEmotionsDataError(f"Label ID {idx} out of range [0, {num_labels - 1}]")
+                raise GoEmotionsDataError(
+                    f"Label ID {idx} out of range [0, {num_labels - 1}]"
+                )
             if idx in seen:
                 raise GoEmotionsDataError(f"Duplicate label ID {idx} in row {row_idx}")
             seen.add(idx)
@@ -148,7 +166,9 @@ def compute_train_label_frequencies(
         )
     n = len(y_train)
     if n == 0:
-        raise GoEmotionsDataError("Cannot compute label frequencies on empty training matrix")
+        raise GoEmotionsDataError(
+            "Cannot compute label frequencies on empty training matrix"
+        )
 
     stats: dict[str, dict[str, float | int]] = {}
     for idx, name in enumerate(labels):
@@ -187,9 +207,13 @@ def _load_single_split_df(
 
     empty_count = int(df["is_empty_text"].sum())
     if strict_non_empty and empty_count > 0:
-        raise GoEmotionsDataError(f"{tsv_path.name} contains {empty_count} empty text row(s)")
+        raise GoEmotionsDataError(
+            f"{tsv_path.name} contains {empty_count} empty text row(s)"
+        )
 
-    parsed_ids = [parse_label_ids(val, num_labels=num_labels) for val in df["labels_raw"].tolist()]
+    parsed_ids = [
+        parse_label_ids(val, num_labels=num_labels) for val in df["labels_raw"].tolist()
+    ]
     df["label_ids"] = parsed_ids
     df["n_labels"] = [len(ids) for ids in parsed_ids]
     df["has_neutral_and_other"] = [

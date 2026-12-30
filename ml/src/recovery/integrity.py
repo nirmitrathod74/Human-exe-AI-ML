@@ -31,7 +31,9 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def sha256_json(payload: Any) -> str:
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    raw = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), default=str
+    ).encode("utf-8")
     return sha256_bytes(raw)
 
 
@@ -101,7 +103,9 @@ def atomic_write_json(
             raise RecoveryIntegrityError(f"Empty JSON temp file: {p.name}")
         json.loads(raw)
 
-    return atomic_write_bytes(dest, encoded, validator=_validate_json, keep_backup=keep_backup)
+    return atomic_write_bytes(
+        dest, encoded, validator=_validate_json, keep_backup=keep_backup
+    )
 
 
 def atomic_save_npy(
@@ -114,7 +118,9 @@ def atomic_save_npy(
     """Atomically save a NumPy array after validating finiteness, length, and bounds."""
     arr = np.asarray(array)
     if expected_len is not None and len(arr) != expected_len:
-        raise RecoveryIntegrityError(f"Array length mismatch for {dest.name}: {len(arr)} != {expected_len}")
+        raise RecoveryIntegrityError(
+            f"Array length mismatch for {dest.name}: {len(arr)} != {expected_len}"
+        )
     if not np.all(np.isfinite(arr)):
         raise RecoveryIntegrityError(f"Non-finite values in array for {dest.name}")
     if prob_bounds is not None:
@@ -151,7 +157,9 @@ def atomic_save_npy(
         raise
 
 
-def load_json_verified(path: Path, expected_sha256: str | None = None) -> dict[str, Any]:
+def load_json_verified(
+    path: Path, expected_sha256: str | None = None
+) -> dict[str, Any]:
     """Load JSON safely, rejecting empty, truncated, invalid, or checksum-mismatched files."""
     if not path.exists():
         raise RecoveryIntegrityError(f"JSON file missing: {path}")
@@ -166,7 +174,9 @@ def load_json_verified(path: Path, expected_sha256: str | None = None) -> dict[s
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise RecoveryIntegrityError(f"Corrupted or truncated JSON in {path.name}: {exc}") from exc
+        raise RecoveryIntegrityError(
+            f"Corrupted or truncated JSON in {path.name}: {exc}"
+        ) from exc
     if not isinstance(data, dict):
         raise RecoveryIntegrityError(f"Expected JSON object in {path.name}")
     return data
@@ -179,7 +189,12 @@ def validate_prediction_npy(
     expected_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Validate a saved prediction `.npy` array without trusting its filename."""
-    result: dict[str, Any] = {"path": str(path), "exists": path.exists(), "valid": False, "errors": []}
+    result: dict[str, Any] = {
+        "path": str(path),
+        "exists": path.exists(),
+        "valid": False,
+        "errors": [],
+    }
     if not path.exists():
         result["errors"].append("file_missing")
         return result
@@ -248,7 +263,9 @@ def inspect_optuna_sqlite_readonly(
             report["errors"].append(f"integrity_check_failed:{chk}")
 
         targets = target_completed or {}
-        for study_name, study_id in cur.execute("SELECT study_name, study_id FROM studies ORDER BY study_id").fetchall():
+        for study_name, study_id in cur.execute(
+            "SELECT study_name, study_id FROM studies ORDER BY study_id"
+        ).fetchall():
             dir_row = cur.execute(
                 "SELECT direction FROM study_directions WHERE study_id=? ORDER BY objective LIMIT 1",
                 (study_id,),
@@ -330,7 +347,9 @@ def inspect_optuna_sqlite_readonly(
                 "target_completed_trials": target,
                 "remaining_successful_trials": remaining,
                 "best_trial": best_trial_num,
-                "best_validation_metric": round(best_val, 6) if best_val is not None else None,
+                "best_validation_metric": round(best_val, 6)
+                if best_val is not None
+                else None,
             }
     except sqlite3.Error as exc:
         report["errors"].append(f"sqlite_error:{type(exc).__name__}:{exc}")

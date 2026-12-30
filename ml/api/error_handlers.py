@@ -155,7 +155,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def _validation_exc_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation_exc_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         # Never echo raw private input values (e.g., questionnaire answers or user vectors)
         sanitized_fields = []
@@ -176,7 +178,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(DatabaseUnavailableError)
-    async def _db_unavail_handler(request: Request, exc: DatabaseUnavailableError) -> JSONResponse:
+    async def _db_unavail_handler(
+        request: Request, exc: DatabaseUnavailableError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         log_event(
             "database_unavailable",
@@ -197,7 +201,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(IntegrityError)
-    async def _integrity_db_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+    async def _integrity_db_handler(
+        request: Request, exc: IntegrityError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         return error_response(
             409,
@@ -212,7 +218,9 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(InterfaceError)
     @app.exception_handler(SATimeoutError)
     @app.exception_handler(DisconnectionError)
-    async def _db_transient_handler(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    async def _db_transient_handler(
+        request: Request, exc: SQLAlchemyError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         log_event(
             "database_unavailable",
@@ -234,7 +242,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(SQLAlchemyError)
-    async def _sqlalchemy_handler(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    async def _sqlalchemy_handler(
+        request: Request, exc: SQLAlchemyError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         # Non-transient SQLAlchemy errors (e.g. ProgrammingError, DataError) are internal defects -> 500
         log_event(
@@ -257,7 +267,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(InferenceOverloadError)
-    async def _overload_handler(request: Request, exc: InferenceOverloadError) -> JSONResponse:
+    async def _overload_handler(
+        request: Request, exc: InferenceOverloadError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         log_event(
             "inference_overloaded",
@@ -279,7 +291,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(ConcurrencyConflictError)
-    async def _concurrency_handler(request: Request, exc: ConcurrencyConflictError) -> JSONResponse:
+    async def _concurrency_handler(
+        request: Request, exc: ConcurrencyConflictError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         return error_response(
             409,
@@ -291,7 +305,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(ArtifactIntegrityError)
-    async def _integrity_handler(request: Request, exc: ArtifactIntegrityError) -> JSONResponse:
+    async def _integrity_handler(
+        request: Request, exc: ArtifactIntegrityError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         log_event(
             "model_integrity_failure",
@@ -312,7 +328,9 @@ def register_error_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(SchemaCompatibilityError)
-    async def _schema_handler(request: Request, exc: SchemaCompatibilityError) -> JSONResponse:
+    async def _schema_handler(
+        request: Request, exc: SchemaCompatibilityError
+    ) -> JSONResponse:
         rid = get_request_id(request)
         log_event(
             "model_schema_mismatch",

@@ -46,8 +46,26 @@ def _multi_user_fixture() -> list[dict]:
     rows = []
     for i in range(6):
         uid = f"user_{i:02d}"
-        rows.append(_make_record(f"d_{i}_1", uid, "B", risk_a=0.1, risk_b=0.9, ts=f"2026-12-01T10:0{i}:00+00:00"))
-        rows.append(_make_record(f"d_{i}_2", uid, "A", risk_a=0.9, risk_b=0.1, ts=f"2026-12-01T11:0{i}:00+00:00"))
+        rows.append(
+            _make_record(
+                f"d_{i}_1",
+                uid,
+                "B",
+                risk_a=0.1,
+                risk_b=0.9,
+                ts=f"2026-12-01T10:0{i}:00+00:00",
+            )
+        )
+        rows.append(
+            _make_record(
+                f"d_{i}_2",
+                uid,
+                "A",
+                risk_a=0.9,
+                risk_b=0.1,
+                ts=f"2026-12-01T11:0{i}:00+00:00",
+            )
+        )
     return rows
 
 
@@ -76,7 +94,9 @@ def test_zero_user_overlap_and_exact_oof_coverage(tmp_path: Path):
         assert math.isfinite(res[key])
 
 
-def test_fresh_model_trained_per_fold_and_no_artifact_loaded(tmp_path: Path, monkeypatch):
+def test_fresh_model_trained_per_fold_and_no_artifact_loaded(
+    tmp_path: Path, monkeypatch
+):
     ds = _write_jsonl(tmp_path / "decisions.jsonl", _multi_user_fixture())
 
     # 1. Fail loudly if evaluate_global_model tries to load any saved .joblib file
@@ -93,7 +113,9 @@ def test_fresh_model_trained_per_fold_and_no_artifact_loaded(tmp_path: Path, mon
         call_user_sets.append({r.pseudonymous_user_id for r in records})
         return orig_fit(records, *args, **kwargs)
 
-    monkeypatch.setattr(PersonalizedChoiceEngineV2, "fit_shared_global_model", staticmethod(_spy_fit))
+    monkeypatch.setattr(
+        PersonalizedChoiceEngineV2, "fit_shared_global_model", staticmethod(_spy_fit)
+    )
 
     res = tp.evaluate_global_model(ds)
     assert res["evaluated"] is True
@@ -139,10 +161,12 @@ def test_single_class_training_fold_handled_explicitly(tmp_path: Path):
 def test_duplicates_consent_and_assisted_excluded_before_cv(tmp_path: Path):
     rows = _multi_user_fixture()
     # Add duplicate, non-consented, assisted, and skipped records
-    rows.append(_make_record("d_0_1", "user_00", "B"))                           # duplicate
-    rows.append(_make_record("d_no_c", "user_09", "A", consent=False))           # no shared consent
-    rows.append(_make_record("d_asst", "user_10", "B", assisted=True))           # assisted
-    rows.append(_make_record("d_skip", "user_11", "SKIPPED"))                    # skipped
+    rows.append(_make_record("d_0_1", "user_00", "B"))  # duplicate
+    rows.append(
+        _make_record("d_no_c", "user_09", "A", consent=False)
+    )  # no shared consent
+    rows.append(_make_record("d_asst", "user_10", "B", assisted=True))  # assisted
+    rows.append(_make_record("d_skip", "user_11", "SKIPPED"))  # skipped
 
     ds = _write_jsonl(tmp_path / "filtered.jsonl", rows)
     res = tp.evaluate_global_model(ds)

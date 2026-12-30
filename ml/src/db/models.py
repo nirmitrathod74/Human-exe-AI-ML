@@ -37,15 +37,23 @@ class MLUserProfile(Base):
     id = Column(String(36), primary_key=True, default=_new_uuid)
     pseudonymous_user_id = Column(String(128), unique=True, nullable=False, index=True)
     active_model_version = Column(Integer, default=0, nullable=False)
-    row_version = Column(Integer, default=1, nullable=False)  # Optimistic concurrency token
+    row_version = Column(
+        Integer, default=1, nullable=False
+    )  # Optimistic concurrency token
     cold_start_state = Column(String(48), default="NO_DATA", nullable=False)
     created_at = Column(DateTime(timezone=True), default=_utc_now, nullable=False)
-    updated_at = Column(DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False)
+    updated_at = Column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
 
 
 class MLPreferenceVersion(Base):
     __tablename__ = "ml_preference_versions"
-    __table_args__ = (UniqueConstraint("pseudonymous_user_id", "version", name="uq_user_pref_version"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "pseudonymous_user_id", "version", name="uq_user_pref_version"
+        ),
+    )
     id = Column(String(36), primary_key=True, default=_new_uuid)
     pseudonymous_user_id = Column(
         String(128),
@@ -62,7 +70,9 @@ class MLPreferenceVersion(Base):
 class MLConsentRecord(Base):
     __tablename__ = "ml_consent_records"
     __table_args__ = (
-        UniqueConstraint("pseudonymous_user_id", "consent_revision", name="uq_user_consent_revision"),
+        UniqueConstraint(
+            "pseudonymous_user_id", "consent_revision", name="uq_user_consent_revision"
+        ),
         CheckConstraint("consent_revision > 0", name="ck_consent_revision_positive"),
     )
     id = Column(String(36), primary_key=True, default=_new_uuid)
@@ -83,7 +93,11 @@ class MLConsentRecord(Base):
 
 class MLDecision(Base):
     __tablename__ = "ml_decisions"
-    __table_args__ = (UniqueConstraint("pseudonymous_user_id", "decision_id", name="uq_user_decision_id"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "pseudonymous_user_id", "decision_id", name="uq_user_decision_id"
+        ),
+    )
     id = Column(String(36), primary_key=True, default=_new_uuid)
     pseudonymous_user_id = Column(
         String(128),
@@ -128,7 +142,11 @@ class MLPredictionEvent(Base):
 
 class MLModelVersion(Base):
     __tablename__ = "ml_model_versions"
-    __table_args__ = (UniqueConstraint("pseudonymous_user_id", "version", name="uq_user_model_version"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "pseudonymous_user_id", "version", name="uq_user_model_version"
+        ),
+    )
     id = Column(String(36), primary_key=True, default=_new_uuid)
     pseudonymous_user_id = Column(
         String(128),
@@ -148,7 +166,11 @@ class MLModelVersion(Base):
 
 class MLPersonalParameter(Base):
     __tablename__ = "ml_personal_parameters"
-    __table_args__ = (UniqueConstraint("pseudonymous_user_id", "version", name="uq_user_param_version"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "pseudonymous_user_id", "version", name="uq_user_param_version"
+        ),
+    )
     id = Column(String(36), primary_key=True, default=_new_uuid)
     pseudonymous_user_id = Column(
         String(128),

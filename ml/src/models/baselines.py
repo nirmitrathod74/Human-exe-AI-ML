@@ -41,7 +41,9 @@ class EVHeuristicRegressor(BaseEstimator, RegressorMixin):
             ev_diff = np.asarray(X[self.ev_diff_col], dtype=np.float64)
         else:
             ev_diff = np.asarray(X, dtype=np.float64)[:, 0]
-        preds = np.where(ev_diff > self.tie_tol, 1.0, np.where(ev_diff < -self.tie_tol, 0.0, 0.5))
+        preds = np.where(
+            ev_diff > self.tie_tol, 1.0, np.where(ev_diff < -self.tie_tol, 0.0, 0.5)
+        )
         return preds.astype(np.float64)
 
 
@@ -69,7 +71,9 @@ class FractionalLogisticRegressor(BaseEstimator, RegressorMixin):
             p = expit(z)
             eps = 1e-12
             p_clip = np.clip(p, eps, 1.0 - eps)
-            loss = -np.mean(y_arr * np.log(p_clip) + (1.0 - y_arr) * np.log(1.0 - p_clip))
+            loss = -np.mean(
+                y_arr * np.log(p_clip) + (1.0 - y_arr) * np.log(1.0 - p_clip)
+            )
             loss += 0.5 * self.l2_alpha * float(np.dot(w, w))
 
             diff = (p - y_arr) / n_samples

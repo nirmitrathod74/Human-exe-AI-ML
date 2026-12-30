@@ -79,11 +79,17 @@ class PersistentPersonalizationService:
         self.limited_evidence_threshold = int(limited_evidence_threshold)
         self.personalized_threshold = int(personalized_threshold)
 
-    def _validate_weights_vector(self, values: list[float], feature_names: list[str] | None = None) -> np.ndarray:
+    def _validate_weights_vector(
+        self, values: list[float], feature_names: list[str] | None = None
+    ) -> np.ndarray:
         if len(values) != len(self.dimensions):
-            raise ValueError(f"Weight dimension mismatch: expected {len(self.dimensions)}, got {len(values)}")
+            raise ValueError(
+                f"Weight dimension mismatch: expected {len(self.dimensions)}, got {len(values)}"
+            )
         if feature_names is not None and list(feature_names) != list(self.dimensions):
-            raise ValueError("Stored feature_names order is incompatible with current schema.")
+            raise ValueError(
+                "Stored feature_names order is incompatible with current schema."
+            )
         arr = np.asarray(values, dtype=np.float64)
         if not np.all(np.isfinite(arr)):
             raise ValueError("Stored model weights contain non-finite values.")
@@ -117,12 +123,16 @@ class PersistentPersonalizationService:
             .first()
         )
         if p_rec is None:
-            return prof.active_model_version, np.zeros(len(self.dimensions), dtype=np.float64)
+            return prof.active_model_version, np.zeros(
+                len(self.dimensions), dtype=np.float64
+            )
         if p_rec.feature_schema_version != FEATURE_SCHEMA_VERSION:
             raise ValueError(
                 f"Incompatible stored feature_schema_version {p_rec.feature_schema_version!r}; expected {FEATURE_SCHEMA_VERSION!r}"
             )
-        arr = self._validate_weights_vector(list(p_rec.delta_weights), p_rec.feature_names)
+        arr = self._validate_weights_vector(
+            list(p_rec.delta_weights), p_rec.feature_names
+        )
         return prof.active_model_version, arr
 
     def _compute_cold_start_state(self, n_elig: int, has_prior: bool) -> str:
@@ -132,12 +142,17 @@ class PersistentPersonalizationService:
             return "LIMITED_EVIDENCE"
         return "PERSONALIZED_UNCALIBRATED"
 
-    def _refit_and_persist(self, uid: str, note: str, max_retries: int = 6) -> dict[str, Any]:
+    def _refit_and_persist(
+        self, uid: str, note: str, max_retries: int = 6
+    ) -> dict[str, Any]:
         for attempt in range(max_retries):
             # 1. Verify current DB consent before reading training evidence
             consent = self.repo.get_latest_consent(uid, populate_existing=True)
             if not consent_record_allows(consent, "personal_training"):
-                return {"updated": False, "reason": "personal_training_consent_required"}
+                return {
+                    "updated": False,
+                    "reason": "personal_training_consent_required",
+                }
             assert consent is not None
             expected_consent_revision = int(consent.consent_revision)
 
@@ -162,22 +177,29 @@ class PersistentPersonalizationService:
             cold_state = self._compute_cold_start_state(len(elig), has_prior)
 
             next_v = (
-                (
-                    self.session.query(MLModelVersion.version)
-                    .filter_by(pseudonymous_user_id=uid)
-                    .order_by(MLModelVersion.version.desc())
-                    .first()
-                    or (0,)
-                )[0]
-                + 1
-            )
+                self.session.query(MLModelVersion.version)
+                .filter_by(pseudonymous_user_id=uid)
+                .order_by(MLModelVersion.version.desc())
+                .first()
+                or (0,)
+            )[0] + 1
 
             # 3. Compute parameters WITHOUT holding DB locks during optimization
             if not elig:
                 new_delta = np.zeros(len(self.dimensions), dtype=np.float64)
             else:
-                X = np.vstack([compute_option_diff(r.option_a_features, r.option_b_features).diff_vector for r in elig])
-                y = np.asarray([1.0 if r.actual_choice == "B" else 0.0 for r in elig], dtype=np.float64)
+                X = np.vstack(
+                    [
+                        compute_option_diff(
+                            r.option_a_features, r.option_b_features
+                        ).diff_vector
+                        for r in elig
+                    ]
+                )
+                y = np.asarray(
+                    [1.0 if r.actual_choice == "B" else 0.0 for r in elig],
+                    dtype=np.float64,
+                )
                 l2 = self.base_user_l2 * (1.0 + 5.0 / (1.0 + len(elig)))
                 g_w = self.global_weights
                 prior_w = self._latest_prior(uid)
@@ -190,7 +212,10 @@ class PersistentPersonalizationService:
                 obj = _build_personal_objective(X, y, g_w, prior_adj, l2)
                 res = minimize(obj, init_delta, jac=True, method="L-BFGS-B")
                 if not res.success or not np.all(np.isfinite(res.x)):
-                    return {"updated": False, "reason": "optimizer_failed_kept_previous_model"}
+                    return {
+                        "updated": False,
+                        "reason": "optimizer_failed_kept_previous_model",
+                    }
                 new_delta = res.x.copy()
 
             # 4 & 5. Atomic consent-revision revalidation + commit under parent row lock
@@ -231,7 +256,9 @@ class PersistentPersonalizationService:
         return {"updated": False, "reason": "concurrency_conflict"}
 
     # ---------- Public Service Operations ----------
-    def update_preferences(self, uid: str, stated_weights: Mapping[str, float]) -> dict[str, Any]:
+    def update_preferences(
+        self, uid: str, stated_weights: Mapping[str, float]
+    ) -> dict[str, Any]:
         cleaned: dict[str, float] = {}
         for k, v in stated_weights.items():
             if k not in self.dimensions:
@@ -240,8 +267,14 @@ class PersistentPersonalizationService:
             if not math.isfinite(fv):
                 raise ValueError(f"Non-finite preference weight for {k!r}")
             cleaned[k] = float(np.clip(fv, -3.0, 3.0))
-        rec = self.repo.save_preferences(uid, cleaned, feature_schema_version=FEATURE_SCHEMA_VERSION)
-        return {"updated": True, "pseudonymous_user_id": uid, "preference_version": rec.version}
+        rec = self.repo.save_preferences(
+            uid, cleaned, feature_schema_version=FEATURE_SCHEMA_VERSION
+        )
+        return {
+            "updated": True,
+            "pseudonymous_user_id": uid,
+            "preference_version": rec.version,
+        }
 
     def get_consent(self, uid: str) -> dict[str, Any]:
         rec = self.repo.get_latest_consent(uid, populate_existing=True)
@@ -260,10 +293,18 @@ class PersistentPersonalizationService:
         reconfirm = rec.requires_reconfirmation is not False
         return {
             "pseudonymous_user_id": uid,
-            "profile_storage": False if reconfirm else consent_record_allows(rec, "profile_storage"),
-            "personal_training": False if reconfirm else consent_record_allows(rec, "personal_training"),
-            "shared_training": False if reconfirm else consent_record_allows(rec, "shared_training"),
-            "behavioural_analysis": False if reconfirm else consent_record_allows(rec, "behavioural_analysis"),
+            "profile_storage": False
+            if reconfirm
+            else consent_record_allows(rec, "profile_storage"),
+            "personal_training": False
+            if reconfirm
+            else consent_record_allows(rec, "personal_training"),
+            "shared_training": False
+            if reconfirm
+            else consent_record_allows(rec, "shared_training"),
+            "behavioural_analysis": False
+            if reconfirm
+            else consent_record_allows(rec, "behavioural_analysis"),
             "consent_version": rec.consent_version,
             "consent_revision": int(rec.consent_revision),
             "requires_reconfirmation": reconfirm,
@@ -317,14 +358,20 @@ class PersistentPersonalizationService:
         """
         pair = compute_option_diff(option_a_features, option_b_features)
         if int(np.sum(pair.observed_mask)) < 1:
-            raise ValueError("Insufficient observed behavioural dimensions to generate a prediction.")
+            raise ValueError(
+                "Insufficient observed behavioural dimensions to generate a prediction."
+            )
 
         # Fetch profile once; skip parameter/decision queries completely on cold-start users!
         prof = self.repo.get_profile(uid)
         if _db_consent_granted is not None:
             consent_ok = bool(_db_consent_granted)
         else:
-            db_consent = self.repo.get_latest_consent(uid, populate_existing=True) if prof is not None else None
+            db_consent = (
+                self.repo.get_latest_consent(uid, populate_existing=True)
+                if prof is not None
+                else None
+            )
             consent_ok = consent_record_allows(db_consent, "personal_training")
 
         prior = self._latest_prior(uid) if prof is not None else None
@@ -342,7 +389,9 @@ class PersistentPersonalizationService:
                     raise ValueError(
                         f"Incompatible stored feature_schema_version {p_rec.feature_schema_version!r}; expected {FEATURE_SCHEMA_VERSION!r}"
                     )
-                delta = self._validate_weights_vector(list(p_rec.delta_weights), p_rec.feature_names)
+                delta = self._validate_weights_vector(
+                    list(p_rec.delta_weights), p_rec.feature_names
+                )
             n_active = (
                 self.session.query(MLDecision)
                 .filter_by(
@@ -373,7 +422,9 @@ class PersistentPersonalizationService:
 
         prob_b = float(expit(np.clip(float(np.dot(w, pair.diff_vector)), -25.0, 25.0)))
         if log_prediction_event:
-            self.repo.record_prediction_event(uid, active_v, prob_b, output_type, decision_id=decision_id)
+            self.repo.record_prediction_event(
+                uid, active_v, prob_b, output_type, decision_id=decision_id
+            )
 
         return {
             "pseudonymous_user_id": uid,
@@ -401,10 +452,12 @@ class PersistentPersonalizationService:
         # Check current DB consent (never rely solely on request body flags!)
         db_consent = self.repo.get_latest_consent(uid, populate_existing=True)
         effective_personal_consent = bool(
-            personal_training_consent and consent_record_allows(db_consent, "personal_training")
+            personal_training_consent
+            and consent_record_allows(db_consent, "personal_training")
         )
         effective_shared_consent = bool(
-            shared_training_consent and consent_record_allows(db_consent, "shared_training")
+            shared_training_consent
+            and consent_record_allows(db_consent, "shared_training")
         )
 
         # Prediction BEFORE update (persisted for prequential tracking; reuses fetched DB consent)
@@ -417,7 +470,9 @@ class PersistentPersonalizationService:
                     option_b_features,
                     log_prediction_event=True,
                     decision_id=decision_id,
-                    _db_consent_granted=consent_record_allows(db_consent, "personal_training"),
+                    _db_consent_granted=consent_record_allows(
+                        db_consent, "personal_training"
+                    ),
                 )
             except ValueError:
                 pre_pred = None
@@ -434,16 +489,40 @@ class PersistentPersonalizationService:
             assistance_shown=assistance_shown,
         )
         if not created:
-            return {"accepted": False, "duplicate": True, "active_version": self.get_status(uid)["active_version"]}
+            return {
+                "accepted": False,
+                "duplicate": True,
+                "active_version": self.get_status(uid)["active_version"],
+            }
         if not effective_personal_consent:
-            return {"accepted": True, "duplicate": False, "updated": False, "reason": "consent_not_granted", "prediction_before_choice": pre_pred}
+            return {
+                "accepted": True,
+                "duplicate": False,
+                "updated": False,
+                "reason": "consent_not_granted",
+                "prediction_before_choice": pre_pred,
+            }
         if actual_choice not in ("A", "B"):
-            return {"accepted": True, "duplicate": False, "updated": False, "reason": "skipped_choice", "prediction_before_choice": pre_pred}
+            return {
+                "accepted": True,
+                "duplicate": False,
+                "updated": False,
+                "reason": "skipped_choice",
+                "prediction_before_choice": pre_pred,
+            }
         if assistance_shown:
-            return {"accepted": True, "duplicate": False, "updated": False, "reason": "assisted_choice_excluded", "prediction_before_choice": pre_pred}
+            return {
+                "accepted": True,
+                "duplicate": False,
+                "updated": False,
+                "reason": "assisted_choice_excluded",
+                "prediction_before_choice": pre_pred,
+            }
 
         upd = self._refit_and_persist(uid, note=f"decision:{decision_id}")
-        upd.update({"accepted": True, "duplicate": False, "prediction_before_choice": pre_pred})
+        upd.update(
+            {"accepted": True, "duplicate": False, "prediction_before_choice": pre_pred}
+        )
         return upd
 
     def correct_decision(
@@ -455,12 +534,17 @@ class PersistentPersonalizationService:
     ) -> dict[str, Any]:
         db_consent = self.repo.get_latest_consent(uid, populate_existing=True)
         effective_consent = bool(
-            personal_training_consent and consent_record_allows(db_consent, "personal_training")
+            personal_training_consent
+            and consent_record_allows(db_consent, "personal_training")
         )
-        row = self.repo.correct_decision(uid, decision_id, new_choice, personal_training_consent=effective_consent)
+        row = self.repo.correct_decision(
+            uid, decision_id, new_choice, personal_training_consent=effective_consent
+        )
         if row is None:
             return {"updated": False, "reason": "decision_not_found"}
-        return self._refit_and_persist(uid, note=f"correction:{decision_id}:rev{row.revision_number}")
+        return self._refit_and_persist(
+            uid, note=f"correction:{decision_id}:rev{row.revision_number}"
+        )
 
     def rollback_user(self, uid: str, target_version: int) -> bool:
         self.repo.get_or_create_profile(uid)
@@ -475,7 +559,9 @@ class PersistentPersonalizationService:
         if ver is None:
             return False
         active_ids = set(ver.active_decision_ids or [])
-        for row in self.session.query(MLDecision).filter_by(pseudonymous_user_id=uid).all():
+        for row in (
+            self.session.query(MLDecision).filter_by(pseudonymous_user_id=uid).all()
+        ):
             row.is_active = row.decision_id in active_ids
         prof.active_model_version = target_version
         prof.row_version += 1
@@ -490,8 +576,11 @@ class PersistentPersonalizationService:
         active_v = int(prof.active_model_version) if prof is not None else 0
         active_rows = self.repo.get_active_decisions(uid)
         n_elig = sum(
-            1 for r in active_rows
-            if r.actual_choice in ("A", "B") and not r.assistance_shown and r.personal_training_consent
+            1
+            for r in active_rows
+            if r.actual_choice in ("A", "B")
+            and not r.assistance_shown
+            and r.personal_training_consent
         )
         has_prior = self._latest_prior(uid) is not None
         state = self._compute_cold_start_state(n_elig, has_prior)
@@ -506,7 +595,9 @@ class PersistentPersonalizationService:
             "global_model_version": GLOBAL_MODEL_VERSION,
             "feature_schema_version": FEATURE_SCHEMA_VERSION,
             "has_questionnaire_prior": has_prior,
-            "storage_backend": self.session.bind.dialect.name if self.session.bind is not None else "unknown",
+            "storage_backend": self.session.bind.dialect.name
+            if self.session.bind is not None
+            else "unknown",
         }
 
     def get_versions(self, uid: str) -> list[dict[str, Any]]:

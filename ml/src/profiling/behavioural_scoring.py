@@ -48,8 +48,17 @@ def validate_game_event(event: Mapping[str, Any]) -> list[str]:
 def summarize_session_events(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Return purely descriptive behavioural game summary statistics (no clinical inference)."""
     if not events:
-        return {"trial_count": 0, "mean_response_time_ms": None, "disclaimer": "Non-clinical summary."}
-    rts = [float(e["response_time_ms"]) for e in events if isinstance(e.get("response_time_ms"), (int, float)) and e["response_time_ms"] >= 0]
+        return {
+            "trial_count": 0,
+            "mean_response_time_ms": None,
+            "disclaimer": "Non-clinical summary.",
+        }
+    rts = [
+        float(e["response_time_ms"])
+        for e in events
+        if isinstance(e.get("response_time_ms"), (int, float))
+        and e["response_time_ms"] >= 0
+    ]
     return {
         "game_id": events[0].get("game_id"),
         "trial_count": len(events),

@@ -53,7 +53,7 @@ def test_zero_group_leakage_in_saved_splits():
     assert len(folds) >= 3
     for i, f1 in enumerate(folds):
         g1 = set(df.loc[df["cv_fold"] == f1, "group_id"])
-        for f2 in folds[i + 1:]:
+        for f2 in folds[i + 1 :]:
             g2 = set(df.loc[df["cv_fold"] == f2, "group_id"])
             assert len(g1 & g2) == 0, f"Leakage between fold {f1} and fold {f2}!"
 

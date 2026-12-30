@@ -99,14 +99,28 @@ def disposable_pg_url():
                 os.environ["HUMAN_EXE_DATABASE_URL"] = old_env
 
         # Grant identical least-privilege rights to human_exe_app inside disposable DB
-        with create_engine(test_url_str, isolation_level="AUTOCOMMIT", future=True).connect() as tconn:
-            if tconn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'human_exe_app'")).scalar():
-                tconn.execute(text(f'GRANT CONNECT ON DATABASE "{temp_db_name}" TO human_exe_app'))
+        with create_engine(
+            test_url_str, isolation_level="AUTOCOMMIT", future=True
+        ).connect() as tconn:
+            if tconn.execute(
+                text("SELECT 1 FROM pg_roles WHERE rolname = 'human_exe_app'")
+            ).scalar():
+                tconn.execute(
+                    text(f'GRANT CONNECT ON DATABASE "{temp_db_name}" TO human_exe_app')
+                )
                 tconn.execute(text("GRANT USAGE ON SCHEMA public TO human_exe_app"))
                 tconn.execute(text("REVOKE CREATE ON SCHEMA public FROM human_exe_app"))
                 for tbl in Base.metadata.tables:
-                    tconn.execute(text(f'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."{tbl}" TO human_exe_app'))
-                tconn.execute(text('REVOKE ALL ON TABLE public."alembic_version" FROM human_exe_app'))
+                    tconn.execute(
+                        text(
+                            f'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."{tbl}" TO human_exe_app'
+                        )
+                    )
+                tconn.execute(
+                    text(
+                        'REVOKE ALL ON TABLE public."alembic_version" FROM human_exe_app'
+                    )
+                )
 
         yield test_url_str
     finally:
@@ -149,7 +163,9 @@ def test_td05_pure_objective_math_and_gradient_equivalence() -> None:
     # Hand-calculated reference
     z = np.clip(X @ (g_w + delta), -30.0, 30.0)
     diff = delta - prior_adj
-    exp_loss = float(np.sum(np.logaddexp(0.0, z) - y * z) + 0.5 * l2 * np.dot(diff, diff))
+    exp_loss = float(
+        np.sum(np.logaddexp(0.0, z) - y * z) + 0.5 * l2 * np.dot(diff, diff)
+    )
     assert math.isclose(loss, exp_loss, abs_tol=1e-12)
 
     # Central finite-difference gradient check
@@ -192,7 +208,9 @@ def test_alembic_schema_parity_on_disposable_postgresql(disposable_pg_url: str) 
             db_cols = {c["name"]: c for c in insp.get_columns(tname)}
             for col in orm_t.columns:
                 assert col.name in db_cols, f"Missing column {tname}.{col.name}"
-                assert bool(db_cols[col.name]["nullable"]) == bool(col.nullable), f"Nullability drift on {tname}.{col.name}"
+                assert bool(db_cols[col.name]["nullable"]) == bool(col.nullable), (
+                    f"Nullability drift on {tname}.{col.name}"
+                )
 
         # Consent constraints & no redundant single-column uid index
         c_uqs = {u["name"] for u in insp.get_unique_constraints("ml_consent_records")}
@@ -219,8 +237,22 @@ def test_full_real_postgresql_lifecycle_isolation_and_restart(
     with TestClient(app1) as c1:
         assert c1.get("/v1/consent").status_code == 401
         assert c1.get("/health").json()["database_status"] == "connected"
-        assert c1.put("/v1/consent", headers=ha, json={"profile_storage": True, "personal_training": True}).status_code == 200
-        assert c1.put("/v1/profile/preferences", headers=ha, json={"stated_weights": {"risk": 0.4}}).status_code == 200
+        assert (
+            c1.put(
+                "/v1/consent",
+                headers=ha,
+                json={"profile_storage": True, "personal_training": True},
+            ).status_code
+            == 200
+        )
+        assert (
+            c1.put(
+                "/v1/profile/preferences",
+                headers=ha,
+                json={"stated_weights": {"risk": 0.4}},
+            ).status_code
+            == 200
+        )
 
         dec = {
             "decision_id": "pg_dec_1",
@@ -235,12 +267,24 @@ def test_full_real_postgresql_lifecycle_isolation_and_restart(
         # Duplicate prevention (409)
         assert c1.post("/v1/decisions", headers=ha, json=dec).status_code == 409
         # Cross-user isolation
-        assert c1.patch("/v1/decisions/pg_dec_1", headers=hb, json={"actual_choice": "A"}).status_code == 404
-        assert c1.post("/v1/predict/personalized-choice", headers=hb, json={
-            "pseudonymous_user_id": "pg_alice",
-            "option_a_features": {"risk": 0.2},
-            "option_b_features": {"risk": 0.8},
-        }).status_code == 403
+        assert (
+            c1.patch(
+                "/v1/decisions/pg_dec_1", headers=hb, json={"actual_choice": "A"}
+            ).status_code
+            == 404
+        )
+        assert (
+            c1.post(
+                "/v1/predict/personalized-choice",
+                headers=hb,
+                json={
+                    "pseudonymous_user_id": "pg_alice",
+                    "option_a_features": {"risk": 0.2},
+                    "option_b_features": {"risk": 0.8},
+                },
+            ).status_code
+            == 403
+        )
 
     # App instance 2 (simulated full restart): Alice's data MUST persist!
     app2 = create_app(database_url=disposable_pg_url, security_config=sec)
@@ -252,7 +296,14 @@ def test_full_real_postgresql_lifecycle_isolation_and_restart(
         assert st["storage_backend"] == "postgresql"
 
         # Withdrawal blocks future updates
-        assert c2.put("/v1/consent", headers=ha, json={"profile_storage": True, "personal_training": False}).status_code == 200
+        assert (
+            c2.put(
+                "/v1/consent",
+                headers=ha,
+                json={"profile_storage": True, "personal_training": False},
+            ).status_code
+            == 200
+        )
         # Bob's deletion leaves Alice intact
         assert c2.delete("/v1/models/personal/data", headers=hb).status_code == 200
         assert c2.get("/v1/decisions/history", headers=ha).json()["total"] == 1
@@ -272,14 +323,18 @@ def test_real_postgresql_rollback_and_pool_exhaustion(disposable_pg_url: str) ->
             raise RuntimeError("boom")
         with dbm.engine.connect() as conn:
             cnt = conn.execute(
-                text("SELECT COUNT(*) FROM ml_user_profiles WHERE pseudonymous_user_id='pg_rollback_user'")
+                text(
+                    "SELECT COUNT(*) FROM ml_user_profiles WHERE pseudonymous_user_id='pg_rollback_user'"
+                )
             ).scalar()
             assert cnt == 0
     finally:
         dbm.dispose()
 
     # Pool exhaustion raises TimeoutError cleanly (never hangs or silently falls back!)
-    tiny_engine = create_engine(disposable_pg_url, pool_size=1, max_overflow=0, pool_timeout=1, future=True)
+    tiny_engine = create_engine(
+        disposable_pg_url, pool_size=1, max_overflow=0, pool_timeout=1, future=True
+    )
     try:
         with tiny_engine.connect() as held:
             held.execute(text("SELECT 1"))
@@ -289,7 +344,9 @@ def test_real_postgresql_rollback_and_pool_exhaustion(disposable_pg_url: str) ->
         tiny_engine.dispose()
 
 
-def test_least_privilege_negative_permissions_on_disposable_pg(disposable_pg_url: str) -> None:
+def test_least_privilege_negative_permissions_on_disposable_pg(
+    disposable_pg_url: str,
+) -> None:
     """Verify restricted `human_exe_app` role allows CRUD yet blocks DDL, migrations, roles & DBs."""
     from sqlalchemy.exc import ProgrammingError
 
@@ -299,24 +356,42 @@ def test_least_privilege_negative_permissions_on_disposable_pg(disposable_pg_url
 
     # Point runtime credentials strictly at the disposable test DB (NEVER developer DB!)
     disp_db = make_url(disposable_pg_url).database
-    app_disp_url = runtime_url.set(database=disp_db).render_as_string(hide_password=False)
+    app_disp_url = runtime_url.set(database=disp_db).render_as_string(
+        hide_password=False
+    )
     app_eng = create_engine(app_disp_url, future=True)
     try:
         with app_eng.connect() as conn:
-            info = conn.execute(text(
-                "SELECT current_user, rolsuper, rolcreatedb, rolcreaterole "
-                "FROM pg_roles WHERE rolname = current_user"
-            )).fetchone()
+            info = conn.execute(
+                text(
+                    "SELECT current_user, rolsuper, rolcreatedb, rolcreaterole "
+                    "FROM pg_roles WHERE rolname = current_user"
+                )
+            ).fetchone()
             assert info[0] == "human_exe_app"
             assert tuple(bool(x) for x in info[1:]) == (False, False, False)
 
             # Authorized CRUD succeeds
-            conn.execute(text(
-                "INSERT INTO ml_user_profiles (id, pseudonymous_user_id, created_at, updated_at) "
-                "VALUES (:id, 'perm_test_u', NOW(), NOW())"
-            ), {"id": str(uuid.uuid4())})
-            assert conn.execute(text("SELECT COUNT(*) FROM ml_user_profiles WHERE pseudonymous_user_id='perm_test_u'")).scalar() == 1
-            conn.execute(text("DELETE FROM ml_user_profiles WHERE pseudonymous_user_id='perm_test_u'"))
+            conn.execute(
+                text(
+                    "INSERT INTO ml_user_profiles (id, pseudonymous_user_id, created_at, updated_at) "
+                    "VALUES (:id, 'perm_test_u', NOW(), NOW())"
+                ),
+                {"id": str(uuid.uuid4())},
+            )
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT COUNT(*) FROM ml_user_profiles WHERE pseudonymous_user_id='perm_test_u'"
+                    )
+                ).scalar()
+                == 1
+            )
+            conn.execute(
+                text(
+                    "DELETE FROM ml_user_profiles WHERE pseudonymous_user_id='perm_test_u'"
+                )
+            )
             conn.commit()
 
         # Negative permission checks (each in its own transaction)
@@ -333,7 +408,9 @@ def test_least_privilege_negative_permissions_on_disposable_pg(disposable_pg_url
 
         # Cannot CREATE DATABASE
         with (
-            create_engine(app_disp_url, isolation_level="AUTOCOMMIT", future=True).connect() as ac,
+            create_engine(
+                app_disp_url, isolation_level="AUTOCOMMIT", future=True
+            ).connect() as ac,
             pytest.raises(ProgrammingError),
         ):
             ac.execute(text("CREATE DATABASE should_fail_db"))
@@ -346,10 +423,20 @@ def test_real_postgresql_concurrent_submissions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _mock_minimize(monkeypatch)
-    app = create_app(database_url=disposable_pg_url, security_config=APISecurityConfig(rate_limit_enabled=False))
+    app = create_app(
+        database_url=disposable_pg_url,
+        security_config=APISecurityConfig(rate_limit_enabled=False),
+    )
     hc = {"X-Authenticated-User-Id": "pg_conc"}
     with TestClient(app) as client:
-        assert client.put("/v1/consent", headers=hc, json={"profile_storage": True, "personal_training": True}).status_code == 200
+        assert (
+            client.put(
+                "/v1/consent",
+                headers=hc,
+                json={"profile_storage": True, "personal_training": True},
+            ).status_code
+            == 200
+        )
 
     def _submit(i: int) -> int:
         with TestClient(app) as c:
@@ -411,20 +498,38 @@ def test_real_postgresql_concurrent_consent_and_inflight_revocation(
                 rec = repo.record_consent(uid_alt, True, allow, False, False)
                 assert rec.consent_revision == i
             final = repo.get_latest_consent(uid_alt, populate_existing=True)
-            assert final is not None and final.consent_revision == 100 and final.personal_training is False
+            assert (
+                final is not None
+                and final.consent_revision == 100
+                and final.personal_training is False
+            )
 
         # 3. In-flight refit vs concurrent revocation (ALLOW rev 1 -> REVOKE rev 2)
         uid_inf = f"pg_cinf_{uuid.uuid4().hex[:8]}"
         with SL() as s:
             svc = PersistentPersonalizationService(s)
             svc.set_consent(uid_inf, True, True, False, False)
-            s.add(MLDecision(pseudonymous_user_id=uid_inf, decision_id="pd1", scenario_id="ps1", option_a_features={"risk": 0.2}, option_b_features={"risk": 0.8}, actual_choice="B", personal_training_consent=True))
+            s.add(
+                MLDecision(
+                    pseudonymous_user_id=uid_inf,
+                    decision_id="pd1",
+                    scenario_id="ps1",
+                    option_a_features={"risk": 0.2},
+                    option_b_features={"risk": 0.8},
+                    actual_choice="B",
+                    personal_training_consent=True,
+                )
+            )
             s.commit()
 
         def _mock_min_pg_revoke(obj, init_delta, jac=True, method="L-BFGS-B"):
             with SL() as s2:
-                PersistentPersonalizationService(s2).set_consent(uid_inf, True, False, False, False)
-            return SimpleNamespace(success=True, x=np.asarray(init_delta, dtype=np.float64) + 0.05)
+                PersistentPersonalizationService(s2).set_consent(
+                    uid_inf, True, False, False, False
+                )
+            return SimpleNamespace(
+                success=True, x=np.asarray(init_delta, dtype=np.float64) + 0.05
+            )
 
         monkeypatch.setattr("src.db.persistent_engine.minimize", _mock_min_pg_revoke)
         with SL() as s:
@@ -440,10 +545,14 @@ def test_real_postgresql_concurrent_consent_and_inflight_revocation(
                 svc2 = PersistentPersonalizationService(s2)
                 svc2.set_consent(uid_inf, True, False, False, False)
                 svc2.set_consent(uid_inf, True, True, False, False)
-            return SimpleNamespace(success=True, x=np.asarray(init_delta, dtype=np.float64) + 0.05)
+            return SimpleNamespace(
+                success=True, x=np.asarray(init_delta, dtype=np.float64) + 0.05
+            )
 
         with SL() as s:
-            PersistentPersonalizationService(s).set_consent(uid_inf, True, True, False, False)  # rev 3
+            PersistentPersonalizationService(s).set_consent(
+                uid_inf, True, True, False, False
+            )  # rev 3
         monkeypatch.setattr("src.db.persistent_engine.minimize", _mock_min_pg_re)
         with SL() as s:
             svc = PersistentPersonalizationService(s)
@@ -480,15 +589,21 @@ def test_alembic_0002_ambiguous_history_on_disposable_pg(
     try:
         with eng.begin() as conn:
             conn.execute(
-                text("INSERT INTO ml_user_profiles (id, pseudonymous_user_id, created_at, updated_at) VALUES (:id, :uid, :ts, :ts)"),
+                text(
+                    "INSERT INTO ml_user_profiles (id, pseudonymous_user_id, created_at, updated_at) VALUES (:id, :uid, :ts, :ts)"
+                ),
                 {"id": str(uuid.uuid4()), "uid": uid, "ts": ts},
             )
             conn.execute(
-                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('ffffffff-pg-1', :uid, true, true, true, false, '1.0', :ts)"),
+                text(
+                    "INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('ffffffff-pg-1', :uid, true, true, true, false, '1.0', :ts)"
+                ),
                 {"uid": uid, "ts": ts},
             )
             conn.execute(
-                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('00000000-pg-2', :uid, true, false, false, false, '1.0', :ts)"),
+                text(
+                    "INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('00000000-pg-2', :uid, true, false, false, false, '1.0', :ts)"
+                ),
                 {"uid": uid, "ts": ts},
             )
         # Verify schema_ready() rejects outdated 0001 schema (missing consent_revision / requires_reconfirmation)
@@ -510,7 +625,10 @@ def test_alembic_0002_ambiguous_history_on_disposable_pg(
                 assert c["consent_revision"] == 3
                 assert c["requires_reconfirmation"] is True
                 assert c["personal_training"] is False and c["profile_storage"] is False
-                assert s.query(MLConsentRecord).filter_by(pseudonymous_user_id=uid).count() == 3
+                assert (
+                    s.query(MLConsentRecord).filter_by(pseudonymous_user_id=uid).count()
+                    == 3
+                )
                 svc.delete_user_data(uid)
         finally:
             dbm.dispose()

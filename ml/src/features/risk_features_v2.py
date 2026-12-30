@@ -55,7 +55,9 @@ def lower_tail_expected_shortfall(x: np.ndarray, p: np.ndarray, alpha: float) ->
     return float(weighted_sum / alpha)
 
 
-def _check_sosd(xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray, tol: float = 1e-9) -> tuple[float, float]:
+def _check_sosd(
+    xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray, tol: float = 1e-9
+) -> tuple[float, float]:
     """Exact Second-Order Stochastic Dominance via integrated CDFs over sorted union support.
 
     B SOSD A iff integral_{-inf}^t F_B(s) ds <= integral_{-inf}^t F_A(s) ds for all t,
@@ -77,7 +79,9 @@ def _check_sosd(xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray, 
     return (1.0 if b_dom_a else 0.0), (1.0 if a_dom_b else 0.0)
 
 
-def probability_mass_overlap(xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray, decimals: int = 8) -> float:
+def probability_mass_overlap(
+    xa: np.ndarray, pa: np.ndarray, xb: np.ndarray, pb: np.ndarray, decimals: int = 8
+) -> float:
     """Exact discrete probability mass overlap: sum_x min(P_A(x), P_B(x))."""
     map_a = {round(float(x), decimals): float(p) for x, p in zip(xa, pa)}
     map_b = {round(float(x), decimals): float(p) for x, p in zip(xb, pb)}
@@ -94,7 +98,7 @@ def prelec_tversky_weight(p: float, gamma: float) -> float:
         return 1.0
     if abs(gamma - 1.0) < 1e-12:
         return pc
-    pg = pc ** gamma
+    pg = pc**gamma
     qg = (1.0 - pc) ** gamma
     return float(pg / ((pg + qg) ** (1.0 / gamma)))
 
@@ -126,7 +130,9 @@ def cpt_utility(
         for i in range(len(xg)):
             u_ge = float(upper_ge[i])
             u_gt = float(upper_ge[i + 1]) if (i + 1) < len(xg) else 0.0
-            pi_i = prelec_tversky_weight(u_ge, gamma) - prelec_tversky_weight(u_gt, gamma)
+            pi_i = prelec_tversky_weight(u_ge, gamma) - prelec_tversky_weight(
+                u_gt, gamma
+            )
             val = (float(xg[i]) ** alpha) if xg[i] > 0.0 else 0.0
             u += pi_i * val
 
@@ -141,14 +147,18 @@ def cpt_utility(
         for i in range(len(xl)):
             l_le = float(lower_le[i])
             l_lt = float(lower_le[i - 1]) if i > 0 else 0.0
-            pi_i = prelec_tversky_weight(l_le, gamma) - prelec_tversky_weight(l_lt, gamma)
+            pi_i = prelec_tversky_weight(l_le, gamma) - prelec_tversky_weight(
+                l_lt, gamma
+            )
             val = -lam * ((-float(xl[i])) ** beta)
             u += pi_i * val
 
     return float(u)
 
 
-def exp_utility(x: np.ndarray, p: np.ndarray, risk_aversion: float = 0.02, scale: float = 100.0) -> float:
+def exp_utility(
+    x: np.ndarray, p: np.ndarray, risk_aversion: float = 0.02, scale: float = 100.0
+) -> float:
     """Numerically stable exponential (CARA) expected utility scaled by `scale`.
 
     U(z) = (1 - exp(-a*z)) / a for a > 0, with risk-neutral limit U(z) = z as a -> 0.
@@ -159,15 +169,19 @@ def exp_utility(x: np.ndarray, p: np.ndarray, risk_aversion: float = 0.02, scale
     return float(np.sum(p * ((1.0 - np.exp(-risk_aversion * z)) / risk_aversion)))
 
 
-def compute_gamble_v2_extras(x: np.ndarray, p: np.ndarray, prefix: str) -> dict[str, float]:
+def compute_gamble_v2_extras(
+    x: np.ndarray, p: np.ndarray, prefix: str
+) -> dict[str, float]:
     """Compute F1 (quantiles, ES, MAD, excess kurtosis, H_norm, certainty) & F2 (utility) extras."""
     ev = float(np.sum(p * x))
     diff = x - ev
-    var = max(0.0, float(np.sum(p * (diff ** 2))))
+    var = max(0.0, float(np.sum(p * (diff**2))))
     std = math.sqrt(var)
 
     mad = float(np.sum(p * np.abs(diff)))
-    excess_kurt = float(np.sum(p * ((diff / std) ** 4)) - 3.0) if std > ZERO_TOL else 0.0
+    excess_kurt = (
+        float(np.sum(p * ((diff / std) ** 4)) - 3.0) if std > ZERO_TOL else 0.0
+    )
     n_pos_p = len(x)
     entropy = float(-np.sum(p * np.log(np.clip(p, 1e-15, 1.0))))
     h_norm = float(entropy / math.log(n_pos_p)) if n_pos_p > 1 else 0.0
@@ -188,7 +202,9 @@ def compute_gamble_v2_extras(x: np.ndarray, p: np.ndarray, prefix: str) -> dict[
         feats[f"{prefix}_q{round(q * 100):02d}"] = weighted_quantile(x, p, q)
 
     for alpha in ES_ALPHAS:
-        feats[f"{prefix}_es{round(alpha * 100):02d}"] = lower_tail_expected_shortfall(x, p, alpha)
+        feats[f"{prefix}_es{round(alpha * 100):02d}"] = lower_tail_expected_shortfall(
+            x, p, alpha
+        )
 
     # Compact predefined behavioural utility family (F2)
     cpt_configs = [
@@ -198,7 +214,9 @@ def compute_gamble_v2_extras(x: np.ndarray, p: np.ndarray, prefix: str) -> dict[
         ("linear_pw", 1.00, 1.00, 1.00, 0.60),
     ]
     for tag, a, b, lam, g in cpt_configs:
-        feats[f"{prefix}_cpt_{tag}"] = cpt_utility(x, p, alpha=a, beta=b, lam=lam, gamma=g)
+        feats[f"{prefix}_cpt_{tag}"] = cpt_utility(
+            x, p, alpha=a, beta=b, lam=lam, gamma=g
+        )
 
     feats[f"{prefix}_cara_low"] = exp_utility(x, p, risk_aversion=0.5, scale=100.0)
     feats[f"{prefix}_cara_med"] = exp_utility(x, p, risk_aversion=1.5, scale=100.0)
@@ -227,8 +245,12 @@ def compute_pair_features_v2(
     out.update(fb_ext)
 
     # F1 relative differences & quantile/tail diffs
-    out["relative_ev_sym"] = (base["B_ev"] - base["A_ev"]) / (abs(base["A_ev"]) + abs(base["B_ev"]) + EPS)
-    out["relative_risk_sym"] = (base["B_std"] - base["A_std"]) / (base["A_std"] + base["B_std"] + EPS)
+    out["relative_ev_sym"] = (base["B_ev"] - base["A_ev"]) / (
+        abs(base["A_ev"]) + abs(base["B_ev"]) + EPS
+    )
+    out["relative_risk_sym"] = (base["B_std"] - base["A_std"]) / (
+        base["A_std"] + base["B_std"] + EPS
+    )
     out["median_diff"] = fb_ext["B_q50"] - fa_ext["A_q50"]
     out["iqr_a"] = fa_ext["A_q75"] - fa_ext["A_q25"]
     out["iqr_b"] = fb_ext["B_q75"] - fb_ext["B_q25"]
@@ -278,7 +300,9 @@ def compute_pair_features_v2(
         out["amb_x_std_diff"] = amb * base["std_diff"]
         out["amb_x_ev_diff_norm"] = amb * base["ev_diff_norm"]
         out["certainty_x_ev_diff"] = base["det_vs_risky"] * base["ev_diff_norm"]
-        out["mixed_domain_x_std_diff"] = max(base["A_is_mixed"], base["B_is_mixed"]) * base["std_diff_symlog"]
+        out["mixed_domain_x_std_diff"] = (
+            max(base["A_is_mixed"], base["B_is_mixed"]) * base["std_diff_symlog"]
+        )
         out["cpt_tk92_x_feedback"] = out["cpt_diff_symlog_tk92"] * fb
         out["cpt_tk92_x_amb"] = out["cpt_diff_symlog_tk92"] * amb
 
@@ -318,7 +342,9 @@ def build_feature_dataframe_v2(
             "LotShapeB": lot_shape_eff,
             "Corr": getattr(rec, "Corr", 0),
         }
-        feat = compute_pair_features_v2(dist_a, dist_b_eff, context=context, feature_level=feature_level)
+        feat = compute_pair_features_v2(
+            dist_a, dist_b_eff, context=context, feature_level=feature_level
+        )
         feat["csv_row_index"] = ridx
         rows.append(feat)
     return pd.DataFrame(rows)

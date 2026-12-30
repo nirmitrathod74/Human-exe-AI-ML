@@ -50,7 +50,9 @@ def forbid_real_training_and_subprocesses(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(optuna.Study, "optimize", _blocked("optuna.Study.optimize"))
     monkeypatch.setattr(subprocess, "run", _blocked("subprocess.run"))
     monkeypatch.setattr(subprocess, "Popen", _blocked("subprocess.Popen"))
-    monkeypatch.setattr(BaseEstimator, "fit", _blocked("BaseEstimator.fit"), raising=False)
+    monkeypatch.setattr(
+        BaseEstimator, "fit", _blocked("BaseEstimator.fit"), raising=False
+    )
 
 
 def test_authorization_token_validation_and_forgery_rejection() -> None:
@@ -58,7 +60,9 @@ def test_authorization_token_validation_and_forgery_rejection() -> None:
     with pytest.raises(TrainingAuthorizationError):
         require_training_authorization("cpc18_individual_risky_choice", None)
     with pytest.raises(TrainingAuthorizationError):
-        authorize_training("cpc18_individual_risky_choice", confirm=False, source="test")
+        authorize_training(
+            "cpc18_individual_risky_choice", confirm=False, source="test"
+        )
     with pytest.raises(TrainingAuthorizationError):
         authorize_training("cpc18_individual_risky_choice", confirm=True, source="   ")
 
@@ -75,12 +79,18 @@ def test_authorization_token_validation_and_forgery_rejection() -> None:
     with pytest.raises(TrainingAuthorizationError, match="task mismatch"):
         require_training_authorization("cpc18_individual_risky_choice", valid_other)
 
-    valid = authorize_training("cpc18_individual_risky_choice", confirm=True, source="unit_test")
-    assert require_training_authorization("cpc18_individual_risky_choice", valid) is valid
+    valid = authorize_training(
+        "cpc18_individual_risky_choice", confirm=True, source="unit_test"
+    )
+    assert (
+        require_training_authorization("cpc18_individual_risky_choice", valid) is valid
+    )
 
 
 @pytest.mark.parametrize(("module", "task_name"), ALL_ENTRY_POINTS)
-def test_default_readiness_dry_run_eval_and_invalid_cli_flags(module: Any, task_name: str) -> None:
+def test_default_readiness_dry_run_eval_and_invalid_cli_flags(
+    module: Any, task_name: str
+) -> None:
     dr = module.dry_run()
     assert dr["mode"] == "DRY_RUN_NO_TRAINING"
     assert dr["training_executed"] is False
@@ -112,7 +122,9 @@ def test_default_readiness_dry_run_eval_and_invalid_cli_flags(module: Any, task_
         module.run_training()
 
     # Cross-task token MUST fail closed
-    wrong_auth = authorize_training(f"wrong_{task_name}", confirm=True, source="unit_test")
+    wrong_auth = authorize_training(
+        f"wrong_{task_name}", confirm=True, source="unit_test"
+    )
     with pytest.raises(TrainingAuthorizationError, match="task mismatch"):
         module.run_training(authorization=wrong_auth)
 
@@ -134,12 +146,18 @@ def test_authorized_cli_dispatch_uses_mocks_and_writes_zero_artifacts(
 ) -> None:
     called: list[tuple[str, bool, str]] = []
 
-    def _mock_cpc18(force: bool = False, *, authorization: TrainingAuthorization | None = None) -> dict[str, Any]:
+    def _mock_cpc18(
+        force: bool = False, *, authorization: TrainingAuthorization | None = None
+    ) -> dict[str, Any]:
         auth = require_training_authorization(train_cpc18.TASK_NAME, authorization)
         called.append((auth.task_name, force, auth.source))
         return {"mocked": True}
 
-    def _mock_goemo(*, include_roberta: bool = True, authorization: TrainingAuthorization | None = None) -> dict[str, Any]:
+    def _mock_goemo(
+        *,
+        include_roberta: bool = True,
+        authorization: TrainingAuthorization | None = None,
+    ) -> dict[str, Any]:
         auth = require_training_authorization(train_goemotions.TASK_NAME, authorization)
         called.append((auth.task_name, include_roberta, auth.source))
         return {"mocked": True}
@@ -166,7 +184,9 @@ def test_quarantined_goemotions_baseline_never_calls_joblib_load(
     from src.models.registry import ArtifactIntegrityError
 
     def _forbid_joblib_load(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("joblib.load MUST NOT be called for missing/quarantined/mismatched artifact!")
+        raise AssertionError(
+            "joblib.load MUST NOT be called for missing/quarantined/mismatched artifact!"
+        )
 
     monkeypatch.setattr(joblib, "load", _forbid_joblib_load)
 

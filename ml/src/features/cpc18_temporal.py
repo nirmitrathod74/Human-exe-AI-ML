@@ -38,7 +38,9 @@ import numpy as np
 import pandas as pd
 
 ML_ROOT = Path(__file__).resolve().parent.parent.parent
-DEFAULT_PARTITION_MANIFEST = ML_ROOT / "reports" / "datasets" / "CPC18_PARTITION_MANIFEST.csv"
+DEFAULT_PARTITION_MANIFEST = (
+    ML_ROOT / "reports" / "datasets" / "CPC18_PARTITION_MANIFEST.csv"
+)
 
 HISTORY_WINDOWS: tuple[int, ...] = (3, 5, 10, 20)
 VALID_CONDITIONS: tuple[str, ...] = ("ByProb", "ByFB")
@@ -116,7 +118,9 @@ def assign_chronology(df: pd.DataFrame) -> pd.DataFrame:
 
     fb_vals = set(pd.to_numeric(out["Feedback"], errors="coerce").dropna().unique())
     if not fb_vals.issubset({0, 1}) or out["Feedback"].isna().any():
-        raise TemporalPipelineError(f"Feedback must be binary {{0, 1}}, found {sorted(fb_vals)}")
+        raise TemporalPipelineError(
+            f"Feedback must be binary {{0, 1}}, found {sorted(fb_vals)}"
+        )
 
     # Condition-specific experimental sequence phase
     out["chrono_phase"] = np.where(
@@ -128,10 +132,14 @@ def assign_chronology(df: pd.DataFrame) -> pd.DataFrame:
     key_cols = ["SubjID", "chrono_phase", "Order", "Trial"]
     if out.duplicated(subset=key_cols).any():
         n_dup = int(out.duplicated(subset=key_cols).sum())
-        raise TemporalPipelineError(f"Detected {n_dup} duplicate chronology keys on {key_cols}")
+        raise TemporalPipelineError(
+            f"Detected {n_dup} duplicate chronology keys on {key_cols}"
+        )
 
     out = out.sort_values(key_cols, kind="mergesort").reset_index(drop=True)
-    out["chrono_step"] = out.groupby("SubjID", sort=False).cumcount().astype(np.int32) + 1
+    out["chrono_step"] = (
+        out.groupby("SubjID", sort=False).cumcount().astype(np.int32) + 1
+    )
     return out
 
 
@@ -174,9 +182,13 @@ def filter_by_partition(
     if manifest_df is None:
         mpath = manifest_path or DEFAULT_PARTITION_MANIFEST
         manifest_df = pd.read_csv(mpath)
-    validate_partition_manifest(manifest_df, enforce_official_counts=enforce_official_counts)
+    validate_partition_manifest(
+        manifest_df, enforce_official_counts=enforce_official_counts
+    )
 
-    allowed = set(manifest_df.loc[manifest_df["partition"] == partition, "SubjID"].tolist())
+    allowed = set(
+        manifest_df.loc[manifest_df["partition"] == partition, "SubjID"].tolist()
+    )
     return df[df["SubjID"].isin(allowed)].copy()
 
 
@@ -199,21 +211,35 @@ def _compute_scope_history(
     prev_fb = grp["Feedback"].shift(1).astype(np.float64)
 
     # Mask hidden payoffs/forgone BEFORE shifting so Feedback==0 outcomes are NEVER revealed
-    disp_payoff = ordered["Payoff"].astype(np.float64).where(ordered["Feedback"] == 1, np.nan)
-    disp_forgone = ordered["Forgone"].astype(np.float64).where(ordered["Feedback"] == 1, np.nan)
-    disp_loss = (ordered["Payoff"].astype(np.float64) < 0.0).astype(np.float64).where(
-        ordered["Feedback"] == 1, np.nan
+    disp_payoff = (
+        ordered["Payoff"].astype(np.float64).where(ordered["Feedback"] == 1, np.nan)
+    )
+    disp_forgone = (
+        ordered["Forgone"].astype(np.float64).where(ordered["Feedback"] == 1, np.nan)
+    )
+    disp_loss = (
+        (ordered["Payoff"].astype(np.float64) < 0.0)
+        .astype(np.float64)
+        .where(ordered["Feedback"] == 1, np.nan)
     )
 
     tmp = ordered[group_cols].copy()
     tmp["_prev_b"] = prev_b
-    tmp["_prev_disp_payoff"] = disp_payoff.groupby([ordered[c] for c in group_cols], sort=False).shift(1)
-    tmp["_prev_disp_forgone"] = disp_forgone.groupby([ordered[c] for c in group_cols], sort=False).shift(1)
-    tmp["_prev_disp_loss"] = disp_loss.groupby([ordered[c] for c in group_cols], sort=False).shift(1)
+    tmp["_prev_disp_payoff"] = disp_payoff.groupby(
+        [ordered[c] for c in group_cols], sort=False
+    ).shift(1)
+    tmp["_prev_disp_forgone"] = disp_forgone.groupby(
+        [ordered[c] for c in group_cols], sort=False
+    ).shift(1)
+    tmp["_prev_disp_loss"] = disp_loss.groupby(
+        [ordered[c] for c in group_cols], sort=False
+    ).shift(1)
 
     # Previous switch compares choice(t-1) vs choice(t-2); NaN when fewer than 2 prior trials exist
     valid_pair = prev_b.notna() & prev_b2.notna()
-    tmp["_prev_switch"] = np.where(valid_pair, (prev_b != prev_b2).astype(np.float64), np.nan)
+    tmp["_prev_switch"] = np.where(
+        valid_pair, (prev_b != prev_b2).astype(np.float64), np.nan
+    )
 
     tgrp = tmp.groupby(group_cols, sort=False)
 
@@ -221,13 +247,31 @@ def _compute_scope_history(
         f"prior_trial_count_{scope}": prior_count,
         f"prev_choice_b_{scope}": tmp["_prev_b"].to_numpy(dtype=np.float64),
         f"prev_feedback_{scope}": prev_fb.to_numpy(dtype=np.float64),
-        f"prev_displayed_payoff_{scope}": tmp["_prev_disp_payoff"].to_numpy(dtype=np.float64),
-        f"prev_displayed_forgone_{scope}": tmp["_prev_disp_forgone"].to_numpy(dtype=np.float64),
-        f"prev_displayed_loss_{scope}": tmp["_prev_disp_loss"].to_numpy(dtype=np.float64),
+        f"prev_displayed_payoff_{scope}": tmp["_prev_disp_payoff"].to_numpy(
+            dtype=np.float64
+        ),
+        f"prev_displayed_forgone_{scope}": tmp["_prev_disp_forgone"].to_numpy(
+            dtype=np.float64
+        ),
+        f"prev_displayed_loss_{scope}": tmp["_prev_disp_loss"].to_numpy(
+            dtype=np.float64
+        ),
         # Expanding (full prior history) averages computed on already-shifted series
-        f"hist_choice_b_rate_{scope}": tgrp["_prev_b"].expanding(min_periods=1).mean().reset_index(level=list(range(len(group_cols))), drop=True).to_numpy(dtype=np.float64),
-        f"hist_displayed_payoff_mean_{scope}": tgrp["_prev_disp_payoff"].expanding(min_periods=1).mean().reset_index(level=list(range(len(group_cols))), drop=True).to_numpy(dtype=np.float64),
-        f"hist_choice_switch_rate_{scope}": tgrp["_prev_switch"].expanding(min_periods=1).mean().reset_index(level=list(range(len(group_cols))), drop=True).to_numpy(dtype=np.float64),
+        f"hist_choice_b_rate_{scope}": tgrp["_prev_b"]
+        .expanding(min_periods=1)
+        .mean()
+        .reset_index(level=list(range(len(group_cols))), drop=True)
+        .to_numpy(dtype=np.float64),
+        f"hist_displayed_payoff_mean_{scope}": tgrp["_prev_disp_payoff"]
+        .expanding(min_periods=1)
+        .mean()
+        .reset_index(level=list(range(len(group_cols))), drop=True)
+        .to_numpy(dtype=np.float64),
+        f"hist_choice_switch_rate_{scope}": tgrp["_prev_switch"]
+        .expanding(min_periods=1)
+        .mean()
+        .reset_index(level=list(range(len(group_cols))), drop=True)
+        .to_numpy(dtype=np.float64),
     }
 
     drop_levels = list(range(len(group_cols)))
@@ -256,7 +300,9 @@ def _compute_scope_history(
 
     for k, arr in feats.items():
         if len(arr) != n:
-            raise TemporalPipelineError(f"Temporal feature '{k}' length mismatch: {len(arr)} != {n}")
+            raise TemporalPipelineError(
+                f"Temporal feature '{k}' length mismatch: {len(arr)} != {n}"
+            )
     return feats
 
 
@@ -291,17 +337,23 @@ def build_cpc18_temporal_features(
 
     win_tuple = tuple(int(w) for w in windows)
     if not win_tuple or any(w <= 0 for w in win_tuple):
-        raise TemporalPipelineError(f"History windows must be positive integers, got {windows}")
+        raise TemporalPipelineError(
+            f"History windows must be positive integers, got {windows}"
+        )
 
     ordered = assign_chronology(df)
 
     # Validate B is binary {0, 1} without NaNs
     b_vals = set(pd.to_numeric(ordered["B"], errors="coerce").dropna().unique())
     if not b_vals.issubset({0, 1}) or ordered["B"].isna().any():
-        raise TemporalPipelineError(f"Target column B must be binary {{0, 1}}, found {sorted(b_vals)}")
+        raise TemporalPipelineError(
+            f"Target column B must be binary {{0, 1}}, found {sorted(b_vals)}"
+        )
 
     # Compute separate within-game and across-game histories (both reset at SubjID boundaries)
-    within_feats = _compute_scope_history(ordered, ["SubjID", "GameID"], "game", win_tuple)
+    within_feats = _compute_scope_history(
+        ordered, ["SubjID", "GameID"], "game", win_tuple
+    )
     across_feats = _compute_scope_history(ordered, ["SubjID"], "subj", win_tuple)
 
     # Pre-decision positional / experimental features (always safe before current decision)
@@ -327,13 +379,29 @@ def build_cpc18_temporal_features(
     features_df = pd.DataFrame(combined)
 
     # Final defensive assertion: ZERO forbidden current-trial or ID columns in predictive output
-    leaked = set(features_df.columns) & (set(FORBIDDEN_CURRENT_TRIAL_COLS) | set(IDENTIFIER_COLS))
+    leaked = set(features_df.columns) & (
+        set(FORBIDDEN_CURRENT_TRIAL_COLS) | set(IDENTIFIER_COLS)
+    )
     if leaked:
-        raise TemporalPipelineError(f"Forbidden column(s) leaked into feature matrix: {sorted(leaked)}")
+        raise TemporalPipelineError(
+            f"Forbidden column(s) leaked into feature matrix: {sorted(leaked)}"
+        )
 
     audit_cols = [
         c
-        for c in ("SubjID", "GameID", "Set", "Condition", "chrono_phase", "chrono_step", "Order", "Trial", "block", "Feedback", "B")
+        for c in (
+            "SubjID",
+            "GameID",
+            "Set",
+            "Condition",
+            "chrono_phase",
+            "chrono_step",
+            "Order",
+            "Trial",
+            "block",
+            "Feedback",
+            "B",
+        )
         if c in ordered.columns
     ]
     audit_df = ordered[audit_cols].copy()
