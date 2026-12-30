@@ -267,6 +267,10 @@ def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
         "model_version": entry.get("model_version"),
         "capability": entry.get("capability", entry.get("model_family")),
         "model_family": entry.get("model_family"),
+        "algorithm": entry.get("algorithm"),
+        "ensemble_technique": entry.get("ensemble_technique"),
+        "evaluation_protocol": entry.get("evaluation_protocol"),
+        "api_serving_ready": entry.get("api_serving_ready"),
         "deployment_status": entry.get("deployment_status"),
         "licensing_status": entry.get("licensing_status"),
         "feature_schema_version": entry.get("feature_schema_version"),
@@ -519,6 +523,10 @@ class LocalModelRegistry:
             cap_aliases = {"individual_risky_choice": "individual_risky_choice_prediction"}
             for entry in _static_capability_catalog():
                 ecap = str(entry.get("capability", ""))
+                if ecap == "aggregate_risk_prediction":
+                    # Always retain planned V4 alongside active/candidate V1-V3 entries
+                    items.append(entry)
+                    continue
                 if ecap in trained_caps or cap_aliases.get(ecap, "") in trained_caps:
                     continue
                 items.append(entry)

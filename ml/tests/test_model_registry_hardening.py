@@ -433,12 +433,22 @@ def test_commercial_eligibility_and_inventory_consistency() -> None:
     ok_ev = evaluate_deployment_eligibility({"model_id": "t", "deployment_status": "ACTIVE", "licensing_status": "COMMERCIAL_OK"})
     assert ok_ev["commercial_eligible"] is True
 
-    # Real inventory has 21 unique IDs, no contradictory states
+    # Real inventory has 21 unique IDs, no contradictory states, accurate separated metadata
     reg = LocalModelRegistry()
     inv = reg.list_full_inventory()
     ids = [e["model_id"] for e in inv]
     assert len(inv) == 21
     assert len(set(ids)) == 21
+    by_id = {e["model_id"]: e for e in inv}
+    assert reg.get_active_model_id() == "risk_choice_v1"
+    assert by_id["risk_choice_v1"]["capability"] == "aggregate_risk_prediction"
+    assert by_id["risk_choice_v2_candidate"]["ensemble_technique"] == "equal_weight_0.25_each"
+    assert "slsqp" not in str(by_id["risk_choice_v2_candidate"]["algorithm"]).lower()
+    assert "not_strict_nested_cv" in str(by_id["risk_choice_v3_slsqp_ensemble"]["evaluation_protocol"])
+    assert by_id["cpc18_individual_v1_candidate"]["deployment_status"] == "CANDIDATE"
+    assert by_id["cpc18_individual_v1_candidate"]["api_serving_ready"] is False
+    assert by_id["goemotions_distilbert_v1_candidate"]["deployment_status"] == "CANDIDATE"
+    assert by_id["goemotions_distilbert_v1_candidate"]["api_serving_ready"] is False
     for e in inv:
         if e.get("kind") in ("future_untrained_ml", "future_unimplemented_capability"):
             assert e["deployment_status"] in ("PLANNED", "AWAITING_DATA")
