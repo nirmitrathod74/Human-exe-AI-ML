@@ -58,7 +58,7 @@ class InMemorySlidingWindowLimiter(RateLimiter):
             while dq and dq[0] <= cutoff:
                 dq.popleft()
             if len(dq) >= limit_per_minute:
-                retry_after = max(1, int(math.ceil(60.0 - (now - dq[0]))))
+                retry_after = max(1, math.ceil(60.0 - (now - dq[0])))
                 return False, retry_after
             dq.append(now)
             return True, 0
@@ -199,7 +199,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
 
             response: Response = await call_next(request)
             return self._finalize_response(request, response, rid, start_ns)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Top-level request boundary returns sanitized 500 envelope
             # Guard early middleware failures with sanitized envelope, request ID & security headers
             log_event(
                 "middleware_exception",

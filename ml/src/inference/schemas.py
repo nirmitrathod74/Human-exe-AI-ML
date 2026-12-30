@@ -14,9 +14,9 @@ ALLOWED_LOT_SHAPES = frozenset({"-", "0", "Symm", "L-skew", "R-skew", "UNKNOWN_A
 
 def _reject_bool_and_nonfinite(v: object, field_name: str) -> float:
     if isinstance(v, bool):
-        raise ValueError(f"{field_name} must be a number, not a boolean.")
+        raise ValueError(f"{field_name} must be a number, not a boolean.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
     if not isinstance(v, (int, float)):
-        raise ValueError(f"{field_name} must be numeric.")
+        raise ValueError(f"{field_name} must be numeric.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
     fv = float(v)
     if not math.isfinite(fv):
         raise ValueError(f"{field_name} must be finite.")
@@ -52,14 +52,14 @@ class GambleContext(BaseModel):
     @classmethod
     def reject_bool_flags(cls, v: object, info) -> object:  # type: ignore[no-untyped-def]
         if isinstance(v, bool):
-            raise ValueError(f"{info.field_name} must be integer 0 or 1, not boolean.")
+            raise ValueError(f"{info.field_name} must be integer 0 or 1, not boolean.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         return v
 
     @field_validator("Block", "LotNumB", mode="before")
     @classmethod
     def reject_bool_ints(cls, v: object, info) -> object:  # type: ignore[no-untyped-def]
         if isinstance(v, bool):
-            raise ValueError(f"{info.field_name} must be an integer, not boolean.")
+            raise ValueError(f"{info.field_name} must be an integer, not boolean.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         return v
 
     @field_validator("Corr", mode="before")
@@ -84,7 +84,7 @@ class RiskChoiceRequest(BaseModel):
     context: GambleContext = Field(default_factory=GambleContext)
 
     @model_validator(mode="after")
-    def validate_probability_sums(self) -> "RiskChoiceRequest":
+    def validate_probability_sums(self) -> RiskChoiceRequest:
         sum_a = sum(o.probability for o in self.gamble_a)
         sum_b = sum(o.probability for o in self.gamble_b)
         if abs(sum_a - 1.0) > PROB_SUM_TOL:

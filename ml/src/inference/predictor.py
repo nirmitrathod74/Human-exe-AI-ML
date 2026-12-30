@@ -6,13 +6,17 @@ import json
 import math
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, TypeVar
+from typing import Any, TypeVar
 
 import numpy as np
 import pandas as pd
 
-from src.features.feature_pipeline import CATEGORICAL_FEATURE_COLS, sanitize_feature_frame
+from src.features.feature_pipeline import (
+    CATEGORICAL_FEATURE_COLS,
+    sanitize_feature_frame,
+)
 from src.features.risk_features import compute_pair_features
 from src.inference.schemas import RiskChoiceRequest
 from src.models.registry import (

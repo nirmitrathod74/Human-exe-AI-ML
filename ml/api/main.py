@@ -5,11 +5,9 @@ tests while adding centralized JSON structured logging, request correlation,
 bounded metrics, and safe operational lifecycle events.
 """
 
-from __future__ import annotations
-
 from collections.abc import Generator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,8 +15,8 @@ from sqlalchemy.exc import (
     DisconnectionError,
     InterfaceError,
     OperationalError,
-    TimeoutError as SATimeoutError,
 )
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 
 from api.config import APISecurityConfig, load_security_config_from_env
@@ -52,14 +50,14 @@ from src.observability import (
 from src.profiling.personality_scoring_v2 import load_verified_ipip50_spec
 
 __all__ = [
+    "ConsentUpdateRequest",
+    "DecisionCorrectRequest",
+    "DecisionSubmitRequest",
+    "PreferencesUpdateRequest",
+    "RollbackRequest",
     "app",
     "create_app",
     "get_authenticated_user_id",
-    "PreferencesUpdateRequest",
-    "DecisionSubmitRequest",
-    "DecisionCorrectRequest",
-    "ConsentUpdateRequest",
-    "RollbackRequest",
 ]
 
 
@@ -91,7 +89,7 @@ def create_app(
             if ipip_config_path is not None
             else load_verified_ipip50_spec()
         )
-    except Exception as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         ipip_spec = None
         # Store only safe exception class name (never raw paths or config text)
         ipip_error_code = type(exc).__name__
@@ -123,7 +121,7 @@ def create_app(
                 max_queue=sec_cfg.inference_max_queue,
                 queue_timeout_s=sec_cfg.inference_queue_timeout_s,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Degrade readiness (503) without crashing API on model load failure
             # Missing or corrupted model artifact degrades readiness (503) without crashing API
             state["risk_predictor"] = None
             log_event(
@@ -191,7 +189,7 @@ def create_app(
             raise _db_unavailable("Persistent database error occurred.") from exc
 
     def get_personalization_service(
-        db: Session = Depends(get_db),
+        db: Annotated[Session, Depends(get_db)],
     ) -> PersistentPersonalizationService:
         return PersistentPersonalizationService(session=db)
 

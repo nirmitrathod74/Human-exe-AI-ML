@@ -18,8 +18,8 @@ from sqlalchemy.exc import (
     InterfaceError,
     OperationalError,
     SQLAlchemyError,
-    TimeoutError as SATimeoutError,
 )
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 
 from src.db.repository import ConcurrencyConflictError
 from src.db.session import DatabaseUnavailableError

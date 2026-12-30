@@ -1,16 +1,15 @@
 """Authenticated, user-isolated, DB-backed personalization, consent, and decision routes."""
 
-from __future__ import annotations
-
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import (
     DisconnectionError,
     InterfaceError,
     OperationalError,
-    TimeoutError as SATimeoutError,
 )
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 
 from api.dependencies import get_authenticated_user_id
 from api.schemas import (
@@ -34,12 +33,14 @@ def _db_unavailable(detail: str = "Persistent database is unavailable.") -> HTTP
 
 def build_personal_router(get_personalization_service: Callable[..., PersistentPersonalizationService]) -> APIRouter:
     router = APIRouter(tags=["personalization"])
+    AuthUserId = Annotated[str, Depends(get_authenticated_user_id)]
+    PersonalSvc = Annotated[PersistentPersonalizationService, Depends(get_personalization_service)]
 
     @router.post("/v1/predict/personalized-choice", response_model=PersonalizedChoiceResponse)
     def predict_personalized_choice(
         req: PersonalizedChoiceRequest,
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> PersonalizedChoiceResponse:
         if req.pseudonymous_user_id != uid:
             log_audit_event(
@@ -80,8 +81,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     @router.put("/v1/profile/preferences")
     def update_preferences(
         req: PreferencesUpdateRequest,
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             return service.update_preferences(uid, req.stated_weights)
@@ -93,8 +94,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
 
     @router.get("/v1/consent")
     def get_consent(
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             return service.get_consent(uid)
@@ -105,8 +106,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     @router.put("/v1/consent")
     def put_consent(
         req: ConsentUpdateRequest,
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             res = service.set_consent(
@@ -133,8 +134,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     @router.post("/v1/decisions")
     def submit_decision(
         req: DecisionSubmitRequest,
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             res = service.submit_decision(
@@ -165,8 +166,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     def correct_decision(
         decision_id: str,
         req: DecisionCorrectRequest,
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             res = service.correct_decision(
@@ -187,10 +188,10 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
 
     @router.get("/v1/decisions/history")
     def decisions_history(
+        uid: AuthUserId,
+        service: PersonalSvc,
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0, le=100_000),
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
     ) -> dict[str, Any]:
         try:
             active = service.get_active_decisions(uid)
@@ -218,8 +219,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
 
     @router.get("/v1/models/personal/status")
     def personal_model_status(
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             return service.get_status(uid)
@@ -229,8 +230,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
 
     @router.get("/v1/models/personal/versions")
     def personal_model_versions(
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             return {"pseudonymous_user_id": uid, "versions": service.get_versions(uid)}
@@ -241,8 +242,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
     @router.post("/v1/models/personal/rollback")
     def personal_model_rollback(
         req: RollbackRequest,
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             ok = service.rollback_user(uid, req.target_version)
@@ -255,8 +256,8 @@ def build_personal_router(get_personalization_service: Callable[..., PersistentP
 
     @router.delete("/v1/models/personal/data")
     def delete_personal_data(
-        uid: str = Depends(get_authenticated_user_id),
-        service: PersistentPersonalizationService = Depends(get_personalization_service),
+        uid: AuthUserId,
+        service: PersonalSvc,
     ) -> dict[str, Any]:
         try:
             res = service.delete_user_data(uid)

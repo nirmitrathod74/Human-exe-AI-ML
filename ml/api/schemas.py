@@ -32,9 +32,9 @@ def _validate_dimension_map(
             cleaned[k] = None
             continue
         if isinstance(v, bool):
-            raise ValueError(f"{field_name}[{k!r}] must be numeric, not boolean.")
+            raise ValueError(f"{field_name}[{k!r}] must be numeric, not boolean.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         if not isinstance(v, (int, float)):
-            raise ValueError(f"{field_name}[{k!r}] must be numeric.")
+            raise ValueError(f"{field_name}[{k!r}] must be numeric.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         fv = float(v)
         if not math.isfinite(fv):
             raise ValueError(f"{field_name}[{k!r}] must be finite.")
@@ -57,7 +57,7 @@ def _validate_likert_map(raw: dict[str, object], *, allow_none: bool, field_name
             cleaned[k] = None
             continue
         if isinstance(v, bool):
-            raise ValueError(f"{field_name} response cannot be boolean.")
+            raise ValueError(f"{field_name} response cannot be boolean.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         if isinstance(v, float):
             if not math.isfinite(v) or not v.is_integer():
                 raise ValueError(f"{field_name} responses must be finite integers in [1, 5].")
@@ -65,7 +65,7 @@ def _validate_likert_map(raw: dict[str, object], *, allow_none: bool, field_name
         elif isinstance(v, int):
             iv = v
         else:
-            raise ValueError(f"{field_name} responses must be integers in [1, 5].")
+            raise ValueError(f"{field_name} responses must be integers in [1, 5].")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         if iv < 1 or iv > 5:
             raise ValueError(f"{field_name} responses must be within [1, 5].")
         cleaned[k] = iv
@@ -84,7 +84,7 @@ class PersonalizedChoiceRequest(BaseModel):
     @classmethod
     def check_option_features(cls, v: object, info) -> dict[str, float | None]:  # type: ignore[no-untyped-def]
         if not isinstance(v, dict):
-            raise ValueError("Option features must be a mapping.")
+            raise ValueError("Option features must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         return _validate_dimension_map(v, allow_none=True, min_val=0.0, max_val=1.0, field_name=info.field_name or "features")
 
     @field_validator("stated_questionnaire_prior", mode="before")
@@ -93,7 +93,7 @@ class PersonalizedChoiceRequest(BaseModel):
         if v is None:
             return None
         if not isinstance(v, dict):
-            raise ValueError("stated_questionnaire_prior must be a mapping.")
+            raise ValueError("stated_questionnaire_prior must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         out = _validate_dimension_map(v, allow_none=False, min_val=-1.0, max_val=1.0, field_name="stated_questionnaire_prior")
         return {k: float(val) for k, val in out.items() if val is not None}
 
@@ -120,7 +120,7 @@ class PersonalityProfileRequest(BaseModel):
     @classmethod
     def check_responses(cls, v: object) -> dict[str, int | float | None]:
         if not isinstance(v, dict):
-            raise ValueError("responses must be a mapping.")
+            raise ValueError("responses must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         return _validate_likert_map(v, allow_none=True, field_name="responses")
 
     @field_validator("corrections", mode="before")
@@ -129,7 +129,7 @@ class PersonalityProfileRequest(BaseModel):
         if v is None:
             return None
         if not isinstance(v, dict):
-            raise ValueError("corrections must be a mapping.")
+            raise ValueError("corrections must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         out = _validate_likert_map(v, allow_none=False, field_name="corrections")
         return {k: val for k, val in out.items() if val is not None}
 
@@ -142,7 +142,7 @@ class PreferencesUpdateRequest(BaseModel):
     @classmethod
     def check_weights(cls, v: object) -> dict[str, float]:
         if not isinstance(v, dict):
-            raise ValueError("stated_weights must be a mapping.")
+            raise ValueError("stated_weights must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         out = _validate_dimension_map(v, allow_none=False, min_val=-1.0, max_val=1.0, field_name="stated_weights")
         return {k: float(val) for k, val in out.items() if val is not None}
 
@@ -162,7 +162,7 @@ class DecisionSubmitRequest(BaseModel):
     @classmethod
     def check_option_features(cls, v: object, info) -> dict[str, float | None]:  # type: ignore[no-untyped-def]
         if not isinstance(v, dict):
-            raise ValueError("Option features must be a mapping.")
+            raise ValueError("Option features must be a mapping.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         return _validate_dimension_map(v, allow_none=True, min_val=0.0, max_val=1.0, field_name=info.field_name or "features")
 
 
@@ -189,7 +189,7 @@ class RollbackRequest(BaseModel):
     @classmethod
     def reject_bool_version(cls, v: object) -> object:
         if isinstance(v, bool):
-            raise ValueError("target_version must be an integer, not boolean.")
+            raise ValueError("target_version must be an integer, not boolean.")  # noqa: TRY004  # Pydantic v2 requires ValueError for HTTP 422
         return v
 
 
