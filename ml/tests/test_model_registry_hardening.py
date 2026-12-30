@@ -306,7 +306,7 @@ def test_32_concurrent_workers_1000_requests_during_switching(tmp_path: Path) ->
                 local_vals.append(val)
             with val_lock:
                 seen_values.extend(local_vals)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Collect worker thread failures for main-thread assertion
             with val_lock:
                 errors.append(exc)
 
@@ -316,7 +316,7 @@ def test_32_concurrent_workers_1000_requests_during_switching(tmp_path: Path) ->
             for _ in range(4):
                 reg.activate_candidate("sw_v2", smoke_fn=lambda b: b["model"].predict([[0, 0]]))
                 reg.rollback(smoke_fn=lambda b: b["model"].predict([[0, 0]]))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001  # Collect switcher thread failures for main-thread assertion
             with val_lock:
                 errors.append(exc)
         finally:
@@ -333,7 +333,7 @@ def test_32_concurrent_workers_1000_requests_during_switching(tmp_path: Path) ->
 
     assert not errors, f"Concurrency errors: {errors}"
     assert len(seen_values) == 1120
-    assert set(round(v, 2) for v in seen_values).issubset({0.35, 0.65})
+    assert {round(v, 2) for v in seen_values}.issubset({0.35, 0.65})
 
 
 def test_multiprocess_generation_stale_cache_and_conflict(tmp_path: Path) -> None:
@@ -454,4 +454,49 @@ def test_commercial_eligibility_and_inventory_consistency() -> None:
             assert e["deployment_status"] in ("PLANNED", "AWAITING_DATA")
         if e.get("kind") == "deterministic_algorithm":
             assert e["deployment_status"] == "ACTIVE"
+
+
+def test_clean_clone_release_manifest_reproducibility_and_tamper_rejection(tmp_path: Path) -> None:
+    manifest = LocalModelRegistry.load_release_manifest()
+    trusted = LocalModelRegistry.load_trusted_release_hashes()
+    assert len(manifest["models"]) == 6
+    assert len(trusted) == 6
+    for m in manifest["models"]:
+        ap = str(m["artifact_path"])
+        assert not Path(ap).is_absolute() and "C:" not in ap and "Users" not in ap
+
+    # 1. Clean clone without any registry file -> safe empty state
+    empty_art = tmp_path / "artifacts"
+    empty_art.mkdir()
+    reg_clean = LocalModelRegistry(
+        registry_path=empty_art / "registry" / "model_registry.json",
+        allowed_artifact_roots=(empty_art,),
+    )
+    assert reg_clean.get_active_model_id() is None
+    assert reg_clean.list_models() == []
+
+    # 2. Rebuild from tracked manifest with zero binaries -> metadata restored, nothing activated
+    res_missing = reg_clean.rebuild_from_release_manifest(artifact_root=tmp_path)
+    assert res_missing["active_model_id"] is None
+    assert res_missing["available_count"] == 0
+    assert len(res_missing["missing_ids"]) == 6
+    assert res_missing["mismatch_ids"] == []
+    with pytest.raises(ArtifactIntegrityError):
+        reg_clean.set_active("risk_choice_v1")
+
+    # 3. Tampered local binary MUST NOT be trusted or activated
+    tampered = tmp_path / "artifacts" / "models" / "risk_choice_model_v1.joblib"
+    tampered.parent.mkdir(parents=True, exist_ok=True)
+    tampered.write_bytes(b"tampered_bytes_not_real_model")
+    res_tampered = reg_clean.rebuild_from_release_manifest(artifact_root=tmp_path)
+    assert res_tampered["active_model_id"] is None
+    assert "risk_choice_v1" in res_tampered["mismatch_ids"]
+    assert reg_clean.get_model("risk_choice_v1")["artifact_checksum"] == trusted["risk_choice_v1"]
+
+    # 4. Real local registry matches tracked manifest hashes verbatim
+    reg_real = LocalModelRegistry()
+    for mid, expected_sha in trusted.items():
+        real_entry = reg_real.get_model(mid)
+        assert real_entry is not None
+        assert real_entry["artifact_checksum"] == expected_sha
 

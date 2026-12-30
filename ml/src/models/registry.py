@@ -19,10 +19,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 import joblib
 import numpy as np
@@ -573,11 +573,10 @@ class LocalModelRegistry:
                 raise LifecycleTransitionError(
                     f"Invalid lifecycle transition for '{model_id}': {cur!r} -> {target_state!r}"
                 )
-            if commercial_promotion and target_state == "ACTIVE":
-                if _is_licence_blocked_for_commercial(target.get("licensing_status")):
-                    raise LifecycleTransitionError(
-                        f"Commercial promotion blocked by licence status: {target.get('licensing_status')!r}"
-                    )
+            if commercial_promotion and target_state == "ACTIVE" and _is_licence_blocked_for_commercial(target.get("licensing_status")):
+                raise LifecycleTransitionError(
+                    f"Commercial promotion blocked by licence status: {target.get('licensing_status')!r}"
+                )
             target["deployment_status"] = target_state
             target["updated_at_utc"] = utc_now_iso()
             self._save_registry_data(data)
@@ -799,3 +798,98 @@ class LocalModelRegistry:
             data["active_model_id"] = model_id
             self._save_registry_data(data)
             return True
+
+    @staticmethod
+    def load_release_manifest(
+        manifest_path: str | Path = "configs/model_release_manifest.json",
+    ) -> dict[str, Any]:
+        """Load the tracked authoritative release metadata manifest (no binaries or secrets)."""
+        p = resolve_path(manifest_path)
+        if not p.exists():
+            raise RegistryError(f"Release manifest not found: {p.name}")
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+            raise RegistryError("Release manifest has invalid structure.")
+        return data
+
+    @classmethod
+    def load_trusted_release_hashes(
+        cls,
+        manifest_path: str | Path = "configs/model_release_manifest.json",
+    ) -> dict[str, str]:
+        """Return immutable {model_id: sha256} map strictly from the tracked release manifest."""
+        data = cls.load_release_manifest(manifest_path)
+        hashes: dict[str, str] = {}
+        for m in data["models"]:
+            mid = str(m.get("model_id", "")).strip()
+            sha = str(m.get("artifact_checksum", "")).strip()
+            if mid and len(sha) >= 16:
+                hashes[mid] = sha
+        return hashes
+
+    def rebuild_from_release_manifest(
+        self,
+        manifest_path: str | Path = "configs/model_release_manifest.json",
+        *,
+        artifact_root: Path | None = None,
+    ) -> dict[str, Any]:
+        """Deterministically reconstruct registry metadata from the tracked release manifest.
+
+        Never computes or trusts checksums from arbitrary local files and never sets
+        `active_model_id` unless the artifact exists and matches its trusted release SHA-256.
+        """
+        manifest = self.load_release_manifest(manifest_path)
+        base_root = (artifact_root or ML_ROOT).resolve(strict=False)
+        rebuilt_models: list[dict[str, Any]] = []
+        available_ids: set[str] = set()
+        missing_ids: list[str] = []
+        mismatch_ids: list[str] = []
+
+        for raw in manifest["models"]:
+            entry = dict(raw)
+            mid = str(entry.get("model_id", "")).strip()
+            rel_path = entry.get("artifact_path")
+            expected_sha = entry.get("artifact_checksum")
+            expected_size = entry.get("artifact_size_bytes")
+            if not mid or not rel_path or not expected_sha:
+                raise RegistryError(f"Incomplete release manifest entry for {mid!r}.")
+            target_path = base_root / str(rel_path)
+            try:
+                verify_artifact_file(
+                    target_path,
+                    allowed_roots=self.allowed_roots,
+                    expected_sha256=str(expected_sha),
+                    expected_size_bytes=int(expected_size) if expected_size is not None else None,
+                    allowed_serializers=ALLOWED_SERIALIZERS | {".safetensors"},
+                )
+                entry["artifact_available"] = True
+                available_ids.add(mid)
+            except ArtifactIntegrityError as exc:
+                entry["artifact_available"] = False
+                if "missing" in str(exc).lower():
+                    missing_ids.append(mid)
+                else:
+                    mismatch_ids.append(mid)
+            entry.setdefault("registered_at_utc", utc_now_iso())
+            rebuilt_models.append(entry)
+
+        desired_active = manifest.get("active_model_id")
+        active_id = desired_active if desired_active in available_ids else None
+        payload = {
+            "active_model_id": active_id,
+            "previous_validated_model_id": None,
+            "activation_history": [],
+            "models": rebuilt_models,
+        }
+        with self._lock:
+            self._trusted_hashes = {
+                str(m["model_id"]): str(m["artifact_checksum"]) for m in rebuilt_models
+            }
+            gen = self._save_registry_data(payload)
+        return {
+            "generation": gen,
+            "active_model_id": active_id,
+            "available_count": len(available_ids),
+            "missing_ids": missing_ids,
+            "mismatch_ids": mismatch_ids,
+        }
