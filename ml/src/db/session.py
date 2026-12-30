@@ -155,14 +155,21 @@ class DatabaseManager:
             return False, "connection_error"
 
     def schema_ready(self) -> bool:
-        """Distinguish connectivity from schema readiness (all ORM tables present, read-only)."""
+        """Distinguish connectivity from schema readiness (all ORM tables and required columns present, read-only)."""
         if not self.is_configured or self.engine is None:
             return False
         try:
-            expected = set(Base.metadata.tables.keys())
             with self.engine.connect() as conn:
-                existing = set(inspect(conn).get_table_names())
-            return expected.issubset(existing)
+                insp = inspect(conn)
+                existing_tables = set(insp.get_table_names())
+                for table_name, table in Base.metadata.tables.items():
+                    if table_name not in existing_tables:
+                        return False
+                    existing_cols = {c["name"] for c in insp.get_columns(table_name)}
+                    required_cols = {col.name for col in table.columns}
+                    if not required_cols.issubset(existing_cols):
+                        return False
+            return True
         except Exception:
             return False
 

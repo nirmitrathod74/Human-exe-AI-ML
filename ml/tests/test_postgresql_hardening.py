@@ -483,9 +483,19 @@ def test_alembic_0002_ambiguous_history_on_disposable_pg(
                 text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('00000000-pg-2', :uid, true, false, false, false, '1.0', :ts)"),
                 {"uid": uid, "ts": ts},
             )
+        # Verify schema_ready() rejects outdated 0001 schema (missing consent_revision / requires_reconfirmation)
+        dbm_old = DatabaseManager(database_url=disposable_pg_url)
+        try:
+            ok_old, _ = dbm_old.health_check()
+            assert ok_old is True
+            assert dbm_old.schema_ready() is False
+        finally:
+            dbm_old.dispose()
+
         command.upgrade(cfg, "head")
         dbm = DatabaseManager(database_url=disposable_pg_url)
         try:
+            assert dbm.schema_ready() is True
             with dbm.session_factory() as s:
                 svc = PersistentPersonalizationService(s)
                 c = svc.get_consent(uid)
