@@ -29,12 +29,12 @@ import optuna
 import pandas as pd
 import pytest
 import scipy.optimize
-from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy import DateTime, bindparam, create_engine, event, inspect, text
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 
+from alembic import command as alembic_command
 from api.config import APISecurityConfig
 from api.main import create_app
 from src.db.models import (
@@ -44,17 +44,32 @@ from src.db.models import (
     MLPersonalParameter,
     MLUserProfile,
 )
-from src.db.persistent_engine import FEATURE_SCHEMA_VERSION, PersistentPersonalizationService
+from src.db.persistent_engine import (
+    FEATURE_SCHEMA_VERSION,
+    PersistentPersonalizationService,
+)
 from src.db.repository import MLRepository
-from src.db.session import DatabaseUnavailableError, build_engine_and_session, init_schema
+from src.db.session import (
+    build_engine_and_session,
+    init_schema,
+)
 from src.features.preference_features import BEHAVIOURAL_DIMENSIONS
 from src.features.risk_features import compute_gamble_features, compute_pair_features
 from src.features.risk_features_v2 import compute_pair_features_v2
 from src.features.schema_v4 import get_v4_schema
-from src.inference.predictor import InferenceExecutor, InferenceOverloadError, RiskChoicePredictor
+from src.inference.predictor import (
+    InferenceExecutor,
+    InferenceOverloadError,
+    RiskChoicePredictor,
+)
 from src.inference.schemas import RiskChoiceRequest
 from src.models.registry import ArtifactIntegrityError, SchemaCompatibilityError
-from src.observability import METRICS, ObservabilityConfig, OperationalMetrics, configure_logging
+from src.observability import (
+    METRICS,
+    ObservabilityConfig,
+    OperationalMetrics,
+    configure_logging,
+)
 
 
 class _StubModel:
@@ -639,34 +654,35 @@ def test_alembic_0002_sqlite_empty_and_ambiguous_historical_migration(
     try:
         t1 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
         t2 = datetime(2026, 12, 2, 10, 0, 0, tzinfo=UTC)
+        ts_param = bindparam("ts", type_=DateTime(timezone=True))
         with eng_h.begin() as conn:
             for uid in ("u_noconsent", "u_ordered", "u_tied_same", "u_tied_conflict"):
                 conn.execute(
-                    text("INSERT INTO ml_user_profiles (id, pseudonymous_user_id, created_at, updated_at) VALUES (:id, :uid, :ts, :ts)"),
+                    text("INSERT INTO ml_user_profiles (id, pseudonymous_user_id, created_at, updated_at) VALUES (:id, :uid, :ts, :ts)").bindparams(ts_param),
                     {"id": f"p_{uid}", "uid": uid, "ts": t1},
                 )
             # Clear chronological order
             conn.execute(
-                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('c_o1', 'u_ordered', 1, 1, 0, 0, '1.0', :ts)"),
+                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('c_o1', 'u_ordered', 1, 1, 0, 0, '1.0', :ts)").bindparams(ts_param),
                 {"ts": t1},
             )
             conn.execute(
-                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('c_o2', 'u_ordered', 1, 0, 0, 0, '1.0', :ts)"),
+                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('c_o2', 'u_ordered', 1, 0, 0, 0, '1.0', :ts)").bindparams(ts_param),
                 {"ts": t2},
             )
             # Identical timestamp, SAME permissions -> no ambiguity
             for cid in ("c_s1", "c_s2"):
                 conn.execute(
-                    text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES (:cid, 'u_tied_same', 1, 1, 0, 0, '1.0', :ts)"),
+                    text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES (:cid, 'u_tied_same', 1, 1, 0, 0, '1.0', :ts)").bindparams(ts_param),
                     {"cid": cid, "ts": t2},
                 )
             # Identical timestamp, CONFLICTING permissions -> MUST append conservative fail-closed snapshot
             conn.execute(
-                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('ffffffff-c', 'u_tied_conflict', 1, 1, 1, 1, '1.0', :ts)"),
+                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('ffffffff-c', 'u_tied_conflict', 1, 1, 1, 1, '1.0', :ts)").bindparams(ts_param),
                 {"ts": t2},
             )
             conn.execute(
-                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('00000000-c', 'u_tied_conflict', 1, 0, 0, 0, '1.0', :ts)"),
+                text("INSERT INTO ml_consent_records (id, pseudonymous_user_id, profile_storage, personal_training, shared_training, behavioural_analysis, consent_version, created_at) VALUES ('00000000-c', 'u_tied_conflict', 1, 0, 0, 0, '1.0', :ts)").bindparams(ts_param),
                 {"ts": t2},
             )
     finally:

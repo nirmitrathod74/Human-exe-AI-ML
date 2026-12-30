@@ -32,7 +32,12 @@ from src.recovery.integrity import (
 from src.recovery.manifest import RecoveryManifest
 from src.recovery.process_lock import ProcessLock, ProcessLockError
 from src.recovery.resource_monitor import check_disk_space
-from src.recovery.resume_planner import EXPECTED_TRIAL_TARGETS, build_resume_plan
+from src.recovery.resume_planner import (
+    EXPECTED_ABLATION_PREDS,
+    EXPECTED_BASELINE_PREDS,
+    EXPECTED_SCREEN_PREDS,
+    build_resume_plan,
+)
 
 ML_ROOT = Path(__file__).resolve().parent.parent
 
@@ -132,9 +137,8 @@ def test_14_to_16_process_lock_duplicate_stale_and_pid_reuse(tmp_path: Path) -> 
     lock_path = tmp_path / "run.lock"
 
     # 14. Active lock blocks duplicate acquisition
-    with ProcessLock(lock_path, "run_A"):
-        with pytest.raises(ProcessLockError, match="already locked"):
-            ProcessLock(lock_path, "run_A").acquire()
+    with ProcessLock(lock_path, "run_A"), pytest.raises(ProcessLockError, match="already locked"):
+        ProcessLock(lock_path, "run_A").acquire()
     assert not lock_path.exists()
 
     # 15. Stale dead-PID lock is safely reclaimed
@@ -227,7 +231,27 @@ def test_21_and_22_real_issue08_state_readonly_and_unmodified() -> None:
     assert len(plan["completed_stages"]) == 15
     assert len(plan["pending_downstream_stages"]) == 0
     assert len(plan["invalid_checkpoints"]) == 0
-    assert len(plan["legacy_valid_arrays_without_sidecar"]) == 21
+
+    # Invariant-based checkpoint verification (exact disjoint union, no hardcoded legacy count)
+    expected_ids = set(EXPECTED_BASELINE_PREDS) | set(EXPECTED_SCREEN_PREDS) | set(EXPECTED_ABLATION_PREDS)
+    legacy_ids = set(plan["legacy_valid_arrays_without_sidecar"])
+    sidecar_ids = set(plan["reusable_checkpoints_with_sidecar"])
+    assert legacy_ids.isdisjoint(sidecar_ids), f"Overlap between legacy and sidecar checkpoints: {legacy_ids & sidecar_ids}"
+    assert (legacy_ids | sidecar_ids) == expected_ids, (
+        f"Missing={expected_ids - (legacy_ids | sidecar_ids)} Extra={(legacy_ids | sidecar_ids) - expected_ids}"
+    )
+    assert len(expected_ids) == 21
+
+    # Verify every sidecar's recorded SHA-256 matches its .npy file on disk
+    ckpt_dir = ML_ROOT / "experiments" / "issue08" / "checkpoints"
+    import json
+
+    for cid in sorted(sidecar_ids):
+        npy_path = ckpt_dir / f"val_pred_{cid}.npy"
+        meta_path = ckpt_dir / f"val_pred_{cid}.meta.json"
+        assert npy_path.exists() and meta_path.exists()
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        assert meta.get("sha256") == sha256_file(npy_path), f"Sidecar checksum mismatch for {cid}"
 
     # Existing Optuna SQLite DB MUST remain byte-for-byte identical
     assert sha256_file(db_path) == before_sha

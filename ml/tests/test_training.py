@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
+
+pytestmark = pytest.mark.real_training
 
 from src.features.feature_pipeline import sanitize_feature_frame, split_feature_columns
 from src.models.risk_prediction import build_model_pipeline

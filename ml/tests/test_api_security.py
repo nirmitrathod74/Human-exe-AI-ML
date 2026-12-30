@@ -7,7 +7,6 @@ synthetic users, mocks, and hard-blocked fitting/optimization calls.
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import optuna
@@ -260,7 +259,7 @@ def test_20_to_30_headers_cors_ratelimit_prod_auth_db_unavailable_and_reqid(tmp_
         r3 = rclient.get("/v1/consent", headers=ha)
         assert r1.status_code == 200 and r2.status_code == 200
         assert r3.status_code == 429
-        assert "retry-after" in {k.lower() for k in r3.headers.keys()}
+        assert "retry-after" in {k.lower() for k in r3.headers}
         assert r1.headers.get("x-request-id") == "req-12345678"
         assert r1.headers.get("cache-control") == "no-store, private"
         assert r1.headers.get("x-content-type-options") == "nosniff"

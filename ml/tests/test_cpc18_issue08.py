@@ -13,7 +13,6 @@ Verifies:
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 
@@ -22,7 +21,10 @@ import pandas as pd
 import pytest
 
 from src.features.cpc18_combined import build_cpc18_combined_features
-from src.features.cpc18_context import PROBABILITY_MASKED_B_COLS, PROBABILITY_MASKED_PAIR_COLS
+from src.features.cpc18_context import (
+    PROBABILITY_MASKED_B_COLS,
+    PROBABILITY_MASKED_PAIR_COLS,
+)
 from src.features.cpc18_temporal import (
     DEFAULT_PARTITION_MANIFEST,
     FORBIDDEN_CURRENT_TRIAL_COLS,
@@ -113,6 +115,7 @@ def test_metrics_computation_accuracy() -> None:
     assert math.isclose(m["brier_score"], (0.01 + 0.16 + 0.16 + 0.01) / 4.0, abs_tol=1e-6)
 
 
+@pytest.mark.sealed_evaluation
 def test_saved_artifact_reload_isolation_and_sequential_consistency() -> None:
     assert (ART_DIR / "metadata.json").exists(), "CPC18 v1 artifact metadata missing"
     pred = CPC18Predictor(ART_DIR, verify_checksums=True)

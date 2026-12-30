@@ -14,7 +14,10 @@ from fastapi.testclient import TestClient
 
 from api.main import app, create_app
 from src.profiling.personality_scoring import BIG_FIVE_DOMAINS
-from src.profiling.personality_scoring_v2 import load_verified_ipip50_spec, score_questionnaire_v2
+from src.profiling.personality_scoring_v2 import (
+    load_verified_ipip50_spec,
+    score_questionnaire_v2,
+)
 
 
 def test_1_and_2_exactly_50_unique_items_and_5_dimensions():

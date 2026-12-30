@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from src.models.adaptive_learning import AdaptiveChoiceEngine
 from src.models.personalized_choice import (
@@ -61,6 +62,7 @@ def test_consent_and_assisted_choice_enforcement():
     assert model.get_evidence_count("u1") == 0
 
 
+@pytest.mark.real_training
 def test_per_user_isolation_correction_rollback_and_deletion():
     engine = AdaptiveChoiceEngine()
     opt_a = {"risk": 0.1, "independence": 0.2}

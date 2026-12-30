@@ -7,8 +7,6 @@ import math
 from pathlib import Path
 
 import joblib
-import numpy as np
-import pytest
 
 import train_personalized as tp
 from src.models.personalized_choice_v2 import PersonalizedChoiceEngineV2

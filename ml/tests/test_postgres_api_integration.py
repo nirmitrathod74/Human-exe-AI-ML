@@ -16,7 +16,6 @@ from fastapi.testclient import TestClient
 
 from api.main import create_app
 from src.db.models import MLPersonalParameter
-from src.db.repository import MLRepository
 from src.db.session import DatabaseManager, init_schema
 
 
@@ -40,6 +39,7 @@ def _decision_payload(did: str, choice: str = "B", risk_a: float = 0.1, risk_b: 
     }
 
 
+@pytest.mark.real_training
 def test_full_lifecycle_restart_recovery_and_prediction_consistency(tmp_path: Path):
     """Covers: 1-preference, 2-consent, 3-decision, 4-weights, 5-restart, 17-pred consistency, 18-evidence, 19-active version."""
     db_url = f"sqlite:///{(tmp_path / 'restart.db').as_posix()}"
@@ -93,6 +93,7 @@ def test_full_lifecycle_restart_recovery_and_prediction_consistency(tmp_path: Pa
             assert all(math.isfinite(v) for v in w_rec.delta_weights)
 
 
+@pytest.mark.real_training
 def test_multiple_app_instances_consistent_state(tmp_path: Path):
     """Covers: 6-multiple service-instance consistency."""
     db_url = f"sqlite:///{(tmp_path / 'multi.db').as_posix()}"
@@ -109,6 +110,7 @@ def test_multiple_app_instances_consistent_state(tmp_path: Path):
         assert c2.post("/v1/decisions", headers=h, json=_decision_payload("dm1", "B")).status_code == 409
 
 
+@pytest.mark.real_training
 def test_duplicate_correction_rollback_and_deletion(tmp_path: Path):
     """Covers: 7-duplicate, 8-correction, 9-rollback, 15-deletion."""
     db_url = f"sqlite:///{(tmp_path / 'ops.db').as_posix()}"
@@ -138,6 +140,7 @@ def test_duplicate_correction_rollback_and_deletion(tmp_path: Path):
         assert st_after["active_version"] == 0 and st_after["eligible_training_evidence"] == 0
 
 
+@pytest.mark.real_training
 def test_user_isolation_and_auth_enforcement(tmp_path: Path):
     """Covers: 10-user isolation, 11-unauthorized access rejection."""
     db_url = f"sqlite:///{(tmp_path / 'iso.db').as_posix()}"
@@ -163,6 +166,7 @@ def test_user_isolation_and_auth_enforcement(tmp_path: Path):
         assert c.get("/v1/models/personal/status", headers=hb).json()["active_version"] == 0
 
 
+@pytest.mark.real_training
 def test_consent_revocation_prevents_training_using_db_truth(tmp_path: Path):
     """Covers: 16-consent revocation (request flag True MUST NOT override revoked DB consent)."""
     db_url = f"sqlite:///{(tmp_path / 'consent.db').as_posix()}"
@@ -184,6 +188,7 @@ def test_consent_revocation_prevents_training_using_db_truth(tmp_path: Path):
         assert c.get("/v1/models/personal/status", headers=h).json()["active_version"] == 1
 
 
+@pytest.mark.real_training
 def test_concurrent_decision_submissions_no_corruption(tmp_path: Path):
     """Covers: 12-concurrent decision updates & idempotency."""
     db_url = f"sqlite:///{(tmp_path / 'conc.db').as_posix()}"
@@ -235,6 +240,7 @@ def test_transaction_rollback_after_failure(tmp_path: Path):
     dbm.dispose()
 
 
+@pytest.mark.live_database
 @pytest.mark.skipif(
     not os.environ.get("HUMAN_EXE_DATABASE_URL", "").startswith("postgresql"),
     reason="Live PostgreSQL test skipped: HUMAN_EXE_DATABASE_URL is not configured for PostgreSQL.",

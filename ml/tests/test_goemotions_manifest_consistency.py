@@ -9,7 +9,11 @@ import pytest
 import scipy.optimize
 
 from src.data.goemotions_loader import load_goemotions_splits
-from src.data.text_normalization import NORMALIZATION_VERSION, canonical_dedup_key, normalize_display_text
+from src.data.text_normalization import (
+    NORMALIZATION_VERSION,
+    canonical_dedup_key,
+    normalize_display_text,
+)
 
 ML_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_V2 = ML_ROOT / "reports" / "datasets" / "goemotions_clean_eval_manifest_v2.json"

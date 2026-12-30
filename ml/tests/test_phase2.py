@@ -8,19 +8,16 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from api.main import app
 from src.db.repository import MLRepository
 from src.db.session import build_engine_and_session, init_schema
 from src.features.risk_features_v2 import (
     compute_pair_features_v2,
     cpt_utility,
     lower_tail_expected_shortfall,
-    probability_mass_overlap,
     weighted_quantile,
 )
 from src.models.personalized_choice_v2 import (
     COLD_START_NO_DATA,
-    COLD_START_QUESTIONNAIRE,
     ConsentState,
     DecisionRecordV2,
     PersonalizedChoiceEngineV2,
@@ -64,6 +61,7 @@ def test_v2_wasserstein_overlap_and_sosd():
     assert feats["a_sosd_b"] == 0.0
 
 
+@pytest.mark.real_training
 def test_personalization_v2_idempotency_correction_and_consistent_rollback():
     eng = PersonalizedChoiceEngineV2()
     uid = "u_fix_test"
@@ -119,6 +117,7 @@ def test_sqlalchemy_sqlite_persistence_and_restart_survival():
         assert deleted["deleted"] is True
 
 
+@pytest.mark.real_training
 def test_api_v2_auth_fail_closed_and_no_prediction_side_effects(tmp_path):
     from api.main import create_app
     from src.db.session import init_schema

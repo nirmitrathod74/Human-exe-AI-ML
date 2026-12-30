@@ -7,7 +7,7 @@ if `scipy.optimize.minimize` executes unmocked inside any module!
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -30,7 +30,6 @@ from src.models.personalized_choice_v2 import (
     ConsentState,
     DecisionRecordV2,
     PersonalizedChoiceEngineV2,
-    UserVersionSnapshotV2,
     compute_recency_weight,
     parse_timezone_aware_iso,
 )
@@ -170,7 +169,7 @@ def test_11_cold_start_classifications():
 
 
 def test_12_and_13_recency_weighting_and_timezone_handling():
-    ref = datetime(2026, 12, 28, 12, 0, 0, tzinfo=timezone.utc)
+    ref = datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC)
     ts_0 = ref.isoformat()
     ts_1hl = (ref - timedelta(days=30)).isoformat()
     ts_2hl = (ref - timedelta(days=60)).isoformat()

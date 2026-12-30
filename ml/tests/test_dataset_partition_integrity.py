@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import csv
 import json
-from pathlib import Path
 
 import pandas as pd
 
-from src.data.display_order import assign_display_order, map_displayed_choice_to_canonical
+from src.data.display_order import (
+    assign_display_order,
+    map_displayed_choice_to_canonical,
+)
 from src.utils.config import resolve_path
 
 

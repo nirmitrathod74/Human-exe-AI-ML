@@ -12,9 +12,16 @@ import pytest
 from run_phase3 import _solve_slsqp_simplex
 from src.db.persistent_engine import PersistentPersonalizationService
 from src.db.session import build_engine_and_session, init_schema
-from src.profiling.personality_scoring_v2 import load_verified_ipip50_spec, score_questionnaire_v2
+from src.profiling.personality_scoring_v2 import (
+    load_verified_ipip50_spec,
+    score_questionnaire_v2,
+)
 from src.utils.config import resolve_path
-from train_personalized import check_readiness, evaluate_global_model, train_global_model
+from train_personalized import (
+    check_readiness,
+    evaluate_global_model,
+    train_global_model,
+)
 
 
 def test_ipip50_official_key_loaded_and_mathematically_exact():
@@ -51,6 +58,7 @@ def test_ipip50_official_key_loaded_and_mathematically_exact():
     assert res_part["domains"]["agreeableness"]["status"] == "SCORED"
 
 
+@pytest.mark.real_training
 def test_train_personalized_rejects_header_only_and_trains_on_non_empty(tmp_path: Path):
     # Header-only CSV MUST NOT be considered ready
     header_csv = tmp_path / "header_only.csv"
@@ -88,6 +96,7 @@ def test_train_personalized_rejects_header_only_and_trains_on_non_empty(tmp_path
     assert 0.0 <= ev_res["brier_score"] <= 1.0
 
 
+@pytest.mark.real_training
 def test_persistent_service_survives_session_restart_and_rollback(tmp_path: Path):
     db_url = f"sqlite:///{(tmp_path / 'test_ml.db').as_posix()}"
     eng, SessionLocal = build_engine_and_session(db_url)
@@ -106,7 +115,7 @@ def test_persistent_service_survives_session_restart_and_rollback(tmp_path: Path
         assert r2["active_version"] == 2
 
     # Fresh engine & session (simulating complete API restart / second worker)
-    eng2, SessionLocal2 = build_engine_and_session(db_url)
+    _eng2, SessionLocal2 = build_engine_and_session(db_url)
     with SessionLocal2() as s2:
         svc2 = PersistentPersonalizationService(s2)
         pred = svc2.predict("u_persist", {"risk": 0.1}, {"risk": 0.9})
@@ -120,6 +129,7 @@ def test_persistent_service_survives_session_restart_and_rollback(tmp_path: Path
         assert other["active_version"] == 0 and other["evidence_count"] == 0
 
 
+@pytest.mark.real_training
 def test_slsqp_fixed_solver_finds_true_optimum():
     rng = np.random.default_rng(42)
     y = rng.normal(0.5, 0.2, size=1000)

@@ -10,6 +10,7 @@ import importlib
 import json
 import math
 import typing
+from datetime import UTC
 from pathlib import Path
 
 import optuna
@@ -110,9 +111,9 @@ def test_15_existing_math_functions_preserve_outputs() -> None:
     assert math.isclose(float((xs * ps).sum()), 25.0, abs_tol=1e-12)
 
     # Recency half-life exactness
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     assert math.isclose(compute_recency_weight(now.isoformat(), half_life_days=30.0, ref_dt=now), 1.0, abs_tol=1e-9)
     assert math.isclose(compute_recency_weight((now - timedelta(days=30)).isoformat(), half_life_days=30.0, ref_dt=now), 0.5, abs_tol=1e-9)
     assert math.isclose(compute_recency_weight((now - timedelta(days=60)).isoformat(), half_life_days=30.0, ref_dt=now), 0.25, abs_tol=1e-9)

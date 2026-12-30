@@ -12,26 +12,34 @@ import math
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from scipy.special import expit
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 
+from alembic import command
 from api.config import APISecurityConfig
 from api.main import create_app
-from src.db.models import Base, MLConsentRecord, MLDecision, MLModelVersion, MLUserProfile
-from src.db.persistent_engine import PersistentPersonalizationService, _build_personal_objective
+from src.db.models import (
+    Base,
+    MLConsentRecord,
+    MLDecision,
+    MLUserProfile,
+)
+from src.db.persistent_engine import (
+    PersistentPersonalizationService,
+    _build_personal_objective,
+)
 from src.db.repository import MLRepository
-from src.db.session import DatabaseManager, get_database_url
+from src.db.session import DatabaseManager, DatabaseUnavailableError, get_database_url
 
 ML_ROOT = Path(__file__).resolve().parent.parent
 
@@ -40,6 +48,7 @@ ML_ROOT = Path(__file__).resolve().parent.parent
 def disposable_pg_url():
     """Provision a disposable PostgreSQL database and apply `alembic upgrade head`."""
     import os
+
     from src.db.session import _load_env_file
 
     _load_env_file()
@@ -49,7 +58,7 @@ def disposable_pg_url():
     else:
         try:
             base_url_str = get_database_url(required=True)
-        except Exception:
+        except DatabaseUnavailableError:
             pytest.skip("HUMAN_EXE_DATABASE_URL not configured")
 
     base_url = make_url(base_url_str)
@@ -95,7 +104,7 @@ def disposable_pg_url():
                 tconn.execute(text(f'GRANT CONNECT ON DATABASE "{temp_db_name}" TO human_exe_app'))
                 tconn.execute(text("GRANT USAGE ON SCHEMA public TO human_exe_app"))
                 tconn.execute(text("REVOKE CREATE ON SCHEMA public FROM human_exe_app"))
-                for tbl in Base.metadata.tables.keys():
+                for tbl in Base.metadata.tables:
                     tconn.execute(text(f'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."{tbl}" TO human_exe_app'))
                 tconn.execute(text('REVOKE ALL ON TABLE public."alembic_version" FROM human_exe_app'))
 
@@ -257,11 +266,10 @@ def test_real_postgresql_rollback_and_pool_exhaustion(disposable_pg_url: str) ->
     dbm = DatabaseManager(database_url=disposable_pg_url)
     try:
         # Transaction rollback leaves zero partial rows
-        with pytest.raises(RuntimeError, match="boom"):
-            with next_session(dbm) as s:
-                s.add(MLUserProfile(pseudonymous_user_id="pg_rollback_user"))
-                s.flush()
-                raise RuntimeError("boom")
+        with pytest.raises(RuntimeError, match="boom"), next_session(dbm) as s:
+            s.add(MLUserProfile(pseudonymous_user_id="pg_rollback_user"))
+            s.flush()
+            raise RuntimeError("boom")
         with dbm.engine.connect() as conn:
             cnt = conn.execute(
                 text("SELECT COUNT(*) FROM ml_user_profiles WHERE pseudonymous_user_id='pg_rollback_user'")
@@ -275,9 +283,8 @@ def test_real_postgresql_rollback_and_pool_exhaustion(disposable_pg_url: str) ->
     try:
         with tiny_engine.connect() as held:
             held.execute(text("SELECT 1"))
-            with pytest.raises(SATimeoutError):
-                with tiny_engine.connect() as second:
-                    second.execute(text("SELECT 1"))
+            with pytest.raises(SATimeoutError), tiny_engine.connect() as second:
+                second.execute(text("SELECT 1"))
     finally:
         tiny_engine.dispose()
 
@@ -320,15 +327,16 @@ def test_least_privilege_negative_permissions_on_disposable_pg(disposable_pg_url
             "DELETE FROM public.alembic_version",
             "CREATE ROLE should_fail_role",
         ):
-            with pytest.raises(ProgrammingError):
-                with app_eng.connect() as conn:
-                    conn.execute(text(stmt))
-                    conn.commit()
+            with pytest.raises(ProgrammingError), app_eng.connect() as conn:
+                conn.execute(text(stmt))
+                conn.commit()
 
         # Cannot CREATE DATABASE
-        with create_engine(app_disp_url, isolation_level="AUTOCOMMIT", future=True).connect() as ac:
-            with pytest.raises(ProgrammingError):
-                ac.execute(text("CREATE DATABASE should_fail_db"))
+        with (
+            create_engine(app_disp_url, isolation_level="AUTOCOMMIT", future=True).connect() as ac,
+            pytest.raises(ProgrammingError),
+        ):
+            ac.execute(text("CREATE DATABASE should_fail_db"))
     finally:
         app_eng.dispose()
 
@@ -511,20 +519,14 @@ def test_alembic_0002_ambiguous_history_on_disposable_pg(
         os.environ.pop("HUMAN_EXE_MIGRATION_DATABASE_URL", None)
 
 
-from contextlib import contextmanager
-
-
 @contextmanager
 def next_session(dbm: DatabaseManager):
     gen = dbm.session_scope()
     s = next(gen)
     try:
         yield s
-    except Exception as exc:
-        try:
-            gen.throw(exc)
-        except Exception:
-            raise
+    except Exception as exc:  # noqa: BLE001  # Forward active exception into session_scope generator
+        gen.throw(exc)
     else:
         try:
             next(gen)

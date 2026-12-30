@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from src.inference.predictor import RiskChoicePredictor
 from src.inference.schemas import GambleContext, OutcomePair, RiskChoiceRequest
+from src.models.registry import SchemaCompatibilityError
 from src.utils.config import resolve_path
 
 
@@ -31,11 +33,15 @@ def test_saved_model_reload_and_prediction_bounds():
     assert abs((r1["predicted_b_rate"] + r1["predicted_a_rate"]) - 1.0) < 1e-5
     assert abs(r1["predicted_b_rate"] - r2["predicted_b_rate"]) < 1e-9
 
-    # Batch consistency
+    # Batch consistency (must pass exact model feature columns; extra target/ID columns rejected)
     sample_path = resolve_path("data/sample/choices13k_features_sample.csv")
     if sample_path.exists():
         df = pd.read_csv(sample_path)
-        b1 = p1.predict_batch_df(df)
-        b2 = p2.predict_batch_df(df)
+        with pytest.raises(SchemaCompatibilityError):
+            p1.predict_batch_df(df)
+        assert p1.bundle is not None
+        x_df = df[p1.bundle["feature_columns"]]
+        b1 = p1.predict_batch_df(x_df)
+        b2 = p2.predict_batch_df(x_df)
         assert np.allclose(b1, b2, atol=1e-9)
         assert np.all((b1 >= 0.0) & (b1 <= 1.0))

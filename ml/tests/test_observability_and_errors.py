@@ -284,7 +284,7 @@ def test_22_23_24_logging_destination_failure_bounded_metrics_and_shutdown(tmp_p
     assert len(snap["http"]["duration_ms"]["buckets"]) == 11
 
     # Shutdown cleanup + /live and /ready behavior
-    buf, _ = _capture_json_logs("INFO")
+    _buf, _ = _capture_json_logs("INFO")
     app = _make_app(tmp_path)
     with TestClient(app) as client:
         assert client.get("/live").status_code == 200
