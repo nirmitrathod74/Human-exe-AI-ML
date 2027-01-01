@@ -1,0 +1,181 @@
+# HUMAN.EXE — CPC18 Individual Risky-Choice V2 Configuration (Phase 01.4.2)
+# Status: DATA_PREPARATION_READY_TRAINING_NOT_AUTHORIZED
+# Do NOT reuse V1 caches, hyperparameters, Optuna trials, weights, calibration, or threshold.
+
+config_version: "2.0.0"
+task_name: "cpc18_individual_risky_choice_v2"
+status: "DATA_PREPARATION_READY_TRAINING_NOT_AUTHORIZED"
+random_seed: 42
+
+dataset:
+  name: "CPC18"
+  license: "CC-BY-4.0"
+  path: "data/external/cpc18/all_cpc18_raw_data.csv"
+  sha256: "cb0dab5ca34adebc49f2dfe57f98096ab74468dea5a12a4558ce5c50ef07952d"
+  partition_manifest: "reports/datasets/CPC18_PARTITION_MANIFEST.csv"
+  total_trials: 694500
+  trials_per_participant: 750
+  participants:
+    train: 648
+    val: 139
+    historical_holdout: 139
+  historical_holdout_note: >
+    The 139-user CPC18 holdout was already evaluated once in V1 (under the defective
+    feature cache). It MUST NOT be presented as a completely fresh untouched test set
+    for V2. Primary unbiased model selection uses participant-grouped CV on train+val
+    (787 users); future unseen-participant and unseen-game evaluations require separate
+    external benchmarks or newly collected consented data.
+  forbidden_current_trial_cols: ["B", "Button", "Payoff", "Forgone", "RT", "Apay", "Bpay"]
+  identifier_cols: ["SubjID", "GameID", "Set"]
+  structural_missing_not_imputed: ["RT"]
+
+features:
+  schema_version: "cpc18_combined_v1.0.0"
+  temporal_impl_version: "cpc18_temporal_v2.0.0_reindexed"
+  chronology_rules_version: "cpc18_chrono_v1.0.0_byprob_byfb"
+  missingness_handling_version: "cpc18_missing_v1.0.0_structural_nan"
+  cache_version: "v2"
+  history_windows: [3, 5, 10, 20]
+  beta_prior:
+    alpha: 1.0
+    beta: 1.0
+  expected_dimensions:
+    CONTEXT_ONLY: 41
+    HISTORY_ONLY: 52
+    CORE_93: 93
+    EXTENDED_110: 110
+  dtype: "float32"
+  mask_ambiguous_b_probs: true
+  mask_hidden_feedback_outcomes: true
+  language_and_profession_independent: true
+
+preprocessing_policy:
+  structural_nan_imputation: "none_preserve_structural_nan_for_gbdt"
+  rt_handling: "excluded_from_features_never_imputed_never_drop_rows"
+  outlier_deletion: "none_preserve_valid_human_decisions"
+  winsorization: "none"
+  scaling_tree_models: "none_required"
+  scaling_linear_baselines: "fold_only_median_impute_plus_standard_scaler_fit_inside_train_fold"
+
+paths:
+  experiment_dir: "experiments/cpc18_v2"
+  cache_dir: "experiments/cpc18_v2/cache"
+  checkpoints_dir: "experiments/cpc18_v2/checkpoints"
+  optuna_db: "experiments/cpc18_v2/optuna_cpc18_v2.db"
+  artifact_dir: "artifacts/cpc18_individual/v2"
+  overwrite_v1_forbidden: true
+
+studies:
+  lightgbm: "cpc18_v2_lgb_ext110"
+  xgboost: "cpc18_v2_xgb_gpu_ext110"
+  catboost: "cpc18_v2_cb_gpu_ext110"
+
+validation:
+  primary_metric: "macro_user_log_loss"
+  secondary_metrics:
+    - "accuracy"
+    - "balanced_accuracy"
+    - "precision"
+    - "recall"
+    - "f1"
+    - "roc_auc"
+    - "pr_auc"
+    - "brier_score"
+    - "ece"
+    - "macro_user_accuracy"
+    - "macro_user_brier"
+  cv_strategy: "participant_group_kfold_isolated"
+  outer_folds: 5
+  inner_folds: 3
+  thresholds:
+    fixed: 0.5
+    validation_selected: true
+  bootstrap_ci:
+    level: "participant"
+    resamples: 1000
+    seed: 42
+  unseen_game_protocol:
+    enabled: true
+    group_column: "GameID"
+    note: >
+      Separate evaluation protocol splitting by GameID while enforcing causal chronology
+      within each held-out game (no cross-split game sharing). Reported separately from
+      unseen-participant metrics.
+  slices:
+    - "ByProb"
+    - "ByFB"
+    - "feedback_0"
+    - "feedback_1"
+    - "history_0"
+    - "history_1_5"
+    - "history_6_20"
+    - "history_21_50"
+    - "history_51_100"
+    - "history_101_250"
+    - "history_251_plus"
+
+models:
+  fresh_baselines:
+    - "majority_baseline"
+    - "empirical_train_choice_rate"
+    - "smoothed_personal_history"
+    - "within_game_history"
+    - "l2_logistic_regression"
+  candidates:
+    - name: "lightgbm"
+      device: "cpu"
+      n_trials: 20
+      study_name: "cpc18_v2_lgb_ext110"
+    - name: "xgboost"
+      device: "cuda"
+      fallback_device: "cpu"
+      n_trials: 15
+      study_name: "cpc18_v2_xgb_gpu_ext110"
+    - name: "catboost"
+      device: "GPU"
+      fallback_device: "CPU"
+      n_trials: 10
+      study_name: "cpc18_v2_cb_gpu_ext110"
+  ensemble:
+    method: "slsqp_constrained_simplex_oof_only"
+    calibration_candidates: ["none", "platt", "isotonic"]
+    reuse_v1_weights: false
+    reuse_v1_hyperparameters: false
+    reuse_v1_threshold: false
+
+ablations:
+  - "CONTEXT_ONLY"
+  - "HISTORY_ONLY"
+  - "CORE_93"
+  - "EXTENDED_110"
+  - "EXTENDED_DEDUP_106"
+
+hardware_estimate:
+  gpu_target: "NVIDIA RTX 5050 Laptop GPU (8GB VRAM)"
+  cpu_threads_reserve: 2
+  estimated_duration_minutes: "35-65"
+  estimated_vram_gb: "1.5-3.5"
+  estimated_ram_gb: "4-7"
+
+multilingual:
+  supported_locales: ["en", "hi", "gu", "hi-Latn", "gu-Latn"]
+  features_language_independent: true
+  features_profession_independent: true
+
+smoke:
+  task_name: "cpc18_individual_risky_choice_v2_smoke"
+  experiment_dir: "experiments/cpc18_v2_smoke"
+  artifact_dir: "artifacts/cpc18_individual/v2_smoke"
+  optuna_db: "experiments/cpc18_v2_smoke/optuna_cpc18_v2_smoke.db"
+  n_participants: 40
+  outer_folds: 2
+  inner_folds: 2
+  n_trials_per_model:
+    lightgbm: 2
+    xgboost: 2
+    catboost: 2
+  max_iterations: 60
+  early_stopping_rounds: 15
+  bootstrap_resamples: 100
+  register_in_registry: false
+  promote_to_production: false

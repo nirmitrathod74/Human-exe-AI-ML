@@ -1,0 +1,266 @@
+# HUMAN.EXE — Phase 01.5.0.3B Cold-Start, Personalization & Twin-2K-500 Training Config
+# Versioned, strictly dev-only (zero historical holdout reads).
+# Verified against installed versions:
+#   scikit-learn 1.10.0 | xgboost 3.5.0 | catboost 1.2.10 | lightgbm 4.7.0 | optuna 4.9.0 | scipy 1.18.1
+
+config_version: "01.5.0.3b_v2.0.0"
+seed: 42
+
+hardware:
+  gpu_name: "NVIDIA RTX 5050 Laptop GPU"
+  vram_gb: 8.0
+  ram_gb: 16.76
+  usable_cpu_threads: 8
+  reserve_cpu_threads: 2
+  sequential_gpu_only: true
+  allow_cpu_fallback: true
+  device: "auto"
+
+evaluation:
+  primary_endpoint: "participant_macro_log_loss"
+  primary_comparison: "K_DISTINCT=5 vs K_DISTINCT=0 on identical eligible future targets"
+  secondary_metrics:
+    - "accuracy"
+    - "balanced_accuracy"
+    - "macro_f1"
+    - "roc_auc"
+    - "brier"
+    - "ece"
+    - "aurc"
+    - "coverage"
+  bootstrap_repetitions: 2000
+  bootstrap_confidence_level: 0.95
+  include_question_level_uncertainty: true
+  never_merge_protocols:
+    - "true_cold_start_ps0"
+    - "masked_k0_paired"
+    - "K_TRIALS"
+    - "K_DISTINCT"
+    - "full_history_personalization"
+
+profiles:
+  screening:
+    description: "Fast inner-fold-only candidate screening & representative timing"
+    outer_participant_folds: 5
+    inner_model_selection_folds: 2
+    hp_trials:
+      smoothed_population_baseline: 1
+      logistic_regression: 2
+      xgboost_cuda: 3
+      catboost_gpu: 2
+      lightgbm_cpu: 2
+      constrained_ensemble: 1
+    include_final_refit: false
+    bootstrap_repetitions: 500
+  full:
+    description: "Complete nested 5x3 CV, full HP search, calibration, Bayesian personalization & final refit"
+    outer_participant_folds: 5
+    inner_model_selection_folds: 3
+    hp_trials:
+      smoothed_population_baseline: 1
+      logistic_regression: 5
+      xgboost_cuda: 12
+      catboost_gpu: 10
+      lightgbm_cpu: 10
+      constrained_ensemble: 1
+    include_final_refit: true
+    bootstrap_repetitions: 2000
+
+datasets:
+  cpc18:
+    raw_csv: "data/external/cpc18/all_cpc18_raw_data.csv"
+    partition_manifest: "reports/datasets/CPC18_PARTITION_MANIFEST.csv"
+    dev_partitions: ["train", "val"]
+    forbidden_partitions: ["test"]
+    expected_dev_users: 787
+    expected_dev_rows: 590250
+    expected_holdout_users_excluded: 139
+    expected_unique_games: 270
+    expected_unique_canon_gambles: 268
+    expected_eq_or_rev_first_game_exclusions: 210
+    protocols: ["A", "C"]
+    k_protocols: ["K_TRIALS", "K_DISTINCT"]
+    k_budgets: [0, 1, 3, 5, 10]
+    require_complete_population_prob: true
+    fail_on_missing_population_prob: true
+    pure_cold_start_strategies:
+      - "strategy_A_first_ever_r0_only"
+      - "strategy_B_transferable_population_r0_eval"
+    output_root: "experiments/phase01_5_0_3b/cpc18"
+    artifact_root: "artifacts/experimental/phase01_5_0_3b/cpc18"
+    schemas:
+      context_41:
+        schema_version: "cpc18_context_v1_41"
+        n_features: 41
+      context_plus_beh_econ_73:
+        schema_version: "cpc18_ctx_beh_econ_v1_73"
+        n_features: 73
+      r0_eligible_subset_106:
+        schema_version: "cpc18_combined_v2_dedup_106_r0_eligible"
+        n_features: 106
+      r0_eligible_subset_138:
+        schema_version: "cpc18_combined_v3_dedup_138_r0_eligible"
+        n_features: 138
+
+  twin2k:
+    data_dir: "data/external/phase01_5_0_3a/twin_2k_500"
+    expected_common_participants: 2057
+    expected_strict_chrono_participants: 2051
+    excluded_w2_w3_inversion_count: 6
+    wave_date_formats:
+      "1": "%Y-%m-%d %H:%M:%S"
+      "2": "%m/%d/%Y %H:%M"
+      "3": "%m/%d/%Y %H:%M"
+      "4": "%m/%d/%Y %H:%M"
+    verified_w4_new_questions: 0
+    block_w4_new_question_design: true
+    exclude_wave_score_composites: true
+    exclude_arm_assignment_cols: true
+    longitudinal_choice:
+      evidence_waves: [1, 2]
+      target_wave: 3
+      expected_target_items: 40
+      expected_target_cells: 82040
+      expected_missing_cells: 0
+      use_wave4: false
+      keep_separate_from_test_retest: true
+      protocols:
+        - "unseen_users_known_question_families"
+        - "unseen_users_unseen_question_families"
+    output_root: "experiments/phase01_5_0_3b/twin2k"
+    artifact_root: "artifacts/experimental/phase01_5_0_3b/twin2k"
+
+cv:
+  outer_participant_folds: 5
+  inner_model_selection_folds: 3
+  gamble_signature_partitions: 5
+  bootstrap_repetitions: 2000
+  bootstrap_confidence_level: 0.95
+
+personalization:
+  algorithm: "bayesian_delta_logit_residual"
+  device: "cpu"
+  clip_eps: 1.0e-7
+  antisymmetric_scaling: "sd_only_no_mean_nan_to_zero"
+  prior_var_grid: [0.001, 0.003, 0.01, 0.03, 0.1]
+  default_prior_var: 0.01
+  tune_prior_inside_inner_fold_only: true
+  use_all_past_eligible_history: true
+  reuse_compatible_population_oof: true
+  k_budgets: [0, 1, 3, 5, 10]
+
+calibration:
+  methods: ["none", "platt_unreg", "platt_reg", "isotonic"]
+  regimes: ["R0_h0", "R1_new_game_ps_pos", "R2_repeat_in_game"]
+  fit_on_inner_oof_only: true
+  selective_confidence_thresholds: [0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95]
+
+models:
+  smoothed_population_baseline:
+    enabled: true
+    library: "numpy"
+    device: "cpu"
+    n_hp_trials: 1
+    search_space:
+      laplace_alpha: [1.0]
+    est_seconds_per_fit: 0.1
+    est_vram_mb: 0
+    est_ram_mb: 50
+
+  logistic_regression:
+    enabled: true
+    library: "scikit-learn==1.10.0"
+    device: "cpu"
+    n_hp_trials: 5
+    fixed_params:
+      solver: "lbfgs"
+      max_iter: 500
+    search_space:
+      C: [0.01, 0.05, 0.1, 0.5, 1.0]
+      scaler: ["robust"]
+    est_seconds_per_fit: 2.0
+    est_vram_mb: 0
+    est_ram_mb: 600
+
+  xgboost_cuda:
+    enabled: true
+    library: "xgboost==3.5.0"
+    device: "cuda"
+    fallback_device: "cpu"
+    n_hp_trials: 12
+    fixed_params:
+      objective: "binary:logistic"
+      eval_metric: "logloss"
+      tree_method: "hist"
+      n_jobs: 8
+    search_space:
+      n_estimators: [200, 500]
+      max_depth: [3, 7]
+      learning_rate: [0.02, 0.08]
+      min_child_weight: [10.0, 50.0]
+      subsample: [0.7, 0.95]
+      colsample_bytree: [0.6, 0.95]
+      reg_lambda: [1.0, 20.0]
+      reg_alpha: [0.0, 2.0]
+    est_seconds_per_fit: 4.5
+    est_vram_mb: 1400
+    est_ram_mb: 1800
+
+  catboost_gpu:
+    enabled: true
+    library: "catboost==1.2.10"
+    device: "GPU"
+    fallback_device: "CPU"
+    n_hp_trials: 10
+    fixed_params:
+      loss_function: "Logloss"
+      allow_writing_files: false
+      verbose: 0
+    search_space:
+      iterations: [300, 800]
+      depth: [4, 7]
+      learning_rate: [0.02, 0.08]
+      l2_leaf_reg: [2.0, 15.0]
+    est_seconds_per_fit: 7.5
+    est_vram_mb: 2200
+    est_ram_mb: 2200
+
+  lightgbm_cpu:
+    enabled: true
+    library: "lightgbm==4.7.0"
+    device: "cpu"
+    n_hp_trials: 10
+    fixed_params:
+      objective: "binary"
+      device_type: "cpu"
+      n_jobs: 8
+      verbosity: -1
+    search_space:
+      n_estimators: [200, 500]
+      num_leaves: [15, 63]
+      max_depth: [3, 7]
+      learning_rate: [0.02, 0.08]
+      min_child_samples: [30, 120]
+      subsample: [0.7, 0.95]
+      colsample_bytree: [0.6, 0.95]
+      reg_lambda: [1.0, 20.0]
+    est_seconds_per_fit: 6.5
+    est_vram_mb: 0
+    est_ram_mb: 1600
+
+  constrained_ensemble:
+    enabled: true
+    library: "scipy==1.18.1"
+    device: "cpu"
+    n_hp_trials: 1
+    method: "simplex_nonnegative_sum_to_1_inner_oof_macro_logloss"
+    members: ["logistic_regression", "xgboost_cuda", "catboost_gpu", "lightgbm_cpu"]
+    est_seconds_per_fit: 1.5
+    est_vram_mb: 0
+    est_ram_mb: 400
+
+storage_estimate_mb:
+  oof_predictions: 180
+  candidate_models: 120
+  checkpoints_and_studies: 65
+  metrics_and_diagnostics: 15

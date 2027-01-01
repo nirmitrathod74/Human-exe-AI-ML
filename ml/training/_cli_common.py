@@ -194,17 +194,36 @@ def build_base_parser(description: str, default_config: str) -> argparse.Argumen
         action="store_true",
         help="Resume from checkpoint metadata (requires --train --confirm-training)",
     )
+    parser.add_argument(
+        "--smoke-train",
+        action="store_true",
+        help="Explicitly request isolated controlled smoke training (requires --confirm-smoke-training)",
+    )
+    parser.add_argument(
+        "--confirm-smoke-training",
+        action="store_true",
+        help="Confirm authorization to execute isolated smoke training (never registers production models)",
+    )
     return parser
 
 
 def validate_cli_flags(args: argparse.Namespace) -> None:
     """Fail closed on unsafe or contradictory training CLI flag combinations."""
+    smoke_train = bool(getattr(args, "smoke_train", False))
+    confirm_smoke = bool(getattr(args, "confirm_smoke_training", False))
     modes = sum(
-        bool(x) for x in (args.train, args.evaluate, args.dry_run, args.check_readiness)
+        bool(x)
+        for x in (
+            args.train,
+            smoke_train,
+            args.evaluate,
+            args.dry_run,
+            args.check_readiness,
+        )
     )
     if modes > 1:
         raise TrainingAuthorizationError(
-            "Invalid flag combination: choose only one of --train, --evaluate, --dry-run, or --check-readiness."
+            "Invalid flag combination: choose only one of --train, --smoke-train, --evaluate, --dry-run, or --check-readiness."
         )
     if args.resume and not args.train:
         raise TrainingAuthorizationError(
@@ -215,4 +234,12 @@ def validate_cli_flags(args: argparse.Namespace) -> None:
     if args.train and not args.confirm_training:
         raise TrainingAuthorizationError(
             "Training blocked: --train requires explicit --confirm-training authorization."
+        )
+    if confirm_smoke and not smoke_train:
+        raise TrainingAuthorizationError(
+            "Flag --confirm-smoke-training requires --smoke-train."
+        )
+    if smoke_train and not confirm_smoke:
+        raise TrainingAuthorizationError(
+            "Smoke training blocked: --smoke-train requires explicit --confirm-smoke-training authorization."
         )
