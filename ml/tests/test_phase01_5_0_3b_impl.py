@@ -734,3 +734,104 @@ def test_protocol_c_future_history_exclusion_and_byfb_chronology() -> None:
             pg=pg,
             ps=ps,
         )
+
+
+def test_protocol_c_rerun_guards_optimizer_tracking_and_dup_reconciliation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from src.models import delta_personalizer as dp
+    from training import phase01_5_0_3c_protocol_c_rerun as rerun
+
+    # 1. Fails closed without explicit training authorization
+    with pytest.raises(TrainingAuthorizationError):
+        rerun.run_corrected_protocol_c_evaluation(
+            output_dir=tmp_path / "unauth", authorization=None
+        )
+
+    # 2. Refuses to overwrite a non-empty output directory
+    existing = tmp_path / "existing"
+    existing.mkdir()
+    (existing / "keep.txt").write_text("historical", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="Refusing to overwrite"):
+        rerun._ensure_new_output_dir(existing)
+
+    # 3. Optimizer tracking records success/failure/non-finite and restores minimize cleanly
+    calls = iter(
+        [
+            SimpleNamespace(success=True, status=0, x=np.array([0.1, -0.2])),
+            SimpleNamespace(success=False, status=2, x=np.array([np.nan, 0.0])),
+        ]
+    )
+    monkeypatch.setattr(dp, "minimize", lambda *a, **kw: next(calls))
+    stats = rerun.OptimizerStats()
+    with rerun.track_optimizer(stats):
+        dp.minimize(lambda x: (0.0, x), np.zeros(2))
+        dp.minimize(lambda x: (0.0, x), np.zeros(2))
+    assert stats.to_dict() == {
+        "calls": 2,
+        "converged": 1,
+        "failed": 1,
+        "nonfinite_outputs": 1,
+        "status_counts": {"0": 1, "2": 1},
+    }
+
+    # 4. Duplicate-pair reconciliation distinguishes both-at-ps>0 vs first-at-ps==0
+    df = _make_protocol_c_regression_df()
+    df["ordered_gamble_sig"] = build_gamble_signatures(df)
+    df["canon_unordered_sig"] = build_canonical_unordered_signature(df)
+    df["prior_game_count"] = df.groupby(["SubjID", "GameID"], sort=False).cumcount()
+    # Set one val user's first exposure of dup pair [12, 13] to ps==0 so its second is non-first without a within-fold dup pair
+    df["prior_subj_count"] = df.groupby("SubjID", sort=False).cumcount()
+    folds, dup_groups = build_crossed_participant_game_splits(df, n_splits=3, seed=42)
+    dup_sig = df.loc[df["GameID"] == 12, "ordered_gamble_sig"].iloc[0]
+    f_dup = next(f for f in folds if dup_sig in set(f.val_signatures))
+    vu0 = int(f_dup.val_users[0])
+    pair_u0 = df.index[
+        (df["SubjID"] == vu0) & (df["ordered_gamble_sig"] == dup_sig)
+    ].tolist()
+    df.loc[pair_u0[0], "prior_subj_count"] = 0
+    df.loc[pair_u0[1], "prior_subj_count"] = 1
+    primary_rows = df.index[
+        df["SubjID"].isin([int(u) for u in f_dup.val_users])
+        & (df["ordered_gamble_sig"] == dup_sig)
+        & (df["prior_subj_count"] > 0)
+    ].to_numpy(dtype=np.int64)
+    recon = rerun._reconcile_duplicate_pairs(df, [f_dup], dup_groups, primary_rows)
+    assert recon["within_fold_duplicate_pairs_both_ps_gt_0"] == len(f_dup.val_users) - 1
+    assert recon["pairs_with_first_exposure_at_ps_eq_0_and_second_at_ps_gt_0"] == 1
+    assert recon["excluded_non_first_rows"] == len(f_dup.val_users)
+
+    # 5. validate_pop_oof_cache rejects non-NaN entries on train_users
+    bad_cache_path = tmp_path / "bad_cache.npz"
+    bad_arr = np.full(len(df), 0.5, dtype=np.float32)
+    np.savez_compressed(
+        bad_cache_path,
+        p_pop_a=bad_arr,
+        p_pop_c_f0=bad_arr,
+        p_pop_c_f1=bad_arr,
+        p_pop_c_f2=bad_arr,
+    )
+    mini_manifest = tmp_path / "mini_manifest.json"
+    mini_manifest.write_text(
+        json.dumps({"git_head": "test", "source_sha256": {}, "data_sha256": {}}),
+        encoding="utf-8",
+    )
+    pg = df["prior_game_count"].to_numpy(dtype=np.int32)
+    ps = df["prior_subj_count"].to_numpy(dtype=np.int32)
+    umap = {
+        int(u): g.index.to_numpy(dtype=np.int64)
+        for u, g in df.groupby("SubjID", sort=False)
+    }
+    with pytest.raises(ValueError, match="does not equal val_users mask"):
+        rerun.validate_pop_oof_cache(
+            df,
+            folds,
+            ordered_sigs=df["ordered_gamble_sig"].to_numpy(dtype=object),
+            user_idx_map=umap,
+            pg=pg,
+            ps=ps,
+            cache_path=bad_cache_path,
+            manifest_path=mini_manifest,
+        )
