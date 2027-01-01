@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
+import stat
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -106,27 +109,48 @@ def _is_within_root(candidate: Path, allowed_roots: Sequence[Path]) -> bool:
     return False
 
 
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+DEFAULT_MAX_ARTIFACT_BYTES = 512 * 1024 * 1024  # 512 MiB sanity ceiling
+
+
+def _is_symlink_or_reparse_point(path: Path) -> bool:
+    """Detect POSIX/Windows symlinks AND Windows NTFS reparse points/junctions."""
+    if path.is_symlink():
+        return True
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    attrs = getattr(st, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
+    return bool(attrs & reparse_flag)
+
+
 def verify_artifact_file(
     artifact_path: Path,
     *,
     allowed_roots: Sequence[Path],
     expected_sha256: str | None,
     expected_size_bytes: int | None = None,
+    max_size_bytes: int | None = DEFAULT_MAX_ARTIFACT_BYTES,
     allowed_serializers: frozenset[str] = ALLOWED_SERIALIZERS,
 ) -> Path:
     """Strictly verify an artifact file BEFORE deserialization.
 
-    Returns the canonical resolved Path (caller should open/load this exact handle).
+    Returns the canonical resolved Path (caller should read/verify bytes once via
+    `_safe_load_bytes_to_model`). Exception messages expose basename only.
     """
-    if not expected_sha256 or len(expected_sha256) < 16:
+    if not isinstance(expected_sha256, str) or not _SHA256_HEX_RE.fullmatch(
+        expected_sha256
+    ):
         raise ArtifactIntegrityError(
-            f"Trusted SHA-256 checksum is required before loading '{artifact_path.name}'."
+            f"Valid 64-char lowercase hex SHA-256 checksum is required before loading '{artifact_path.name}'."
         )
 
-    # Reject symlinks explicitly before resolving to prevent escape swaps
-    if artifact_path.is_symlink():
+    # Reject symlinks and Windows reparse points/junctions explicitly before resolving
+    if _is_symlink_or_reparse_point(artifact_path):
         raise ArtifactIntegrityError(
-            f"Refusing to load symlinked artifact: {artifact_path.name}"
+            f"Refusing to load symlinked or reparse-point artifact: {artifact_path.name}"
         )
 
     resolved = artifact_path.resolve(strict=False)
@@ -146,6 +170,10 @@ def verify_artifact_file(
     actual_size = resolved.stat().st_size
     if actual_size <= 0:
         raise ArtifactIntegrityError(f"Artifact file is empty: {resolved.name}")
+    if max_size_bytes is not None and actual_size > int(max_size_bytes):
+        raise ArtifactIntegrityError(
+            f"Artifact file exceeds maximum allowed size for {resolved.name}: {actual_size} > {max_size_bytes}"
+        )
     if expected_size_bytes is not None and actual_size != int(expected_size_bytes):
         raise ArtifactIntegrityError(
             f"Artifact size mismatch for {resolved.name}: got {actual_size}, expected {expected_size_bytes}"
@@ -220,37 +248,46 @@ def _is_licence_blocked_for_commercial(licence_status: str | None) -> bool:
 def evaluate_deployment_eligibility(entry: dict[str, Any]) -> dict[str, Any]:
     """Separately evaluate technical, research, development, and commercial eligibility.
 
-    Never infers commercial rights from dataset availability or technical active state.
+    Distinguishes binary integrity from semantic feature validity and commercial rights.
+    Never infers commercial rights from dataset availability or matching SHA-256 alone.
     """
     status = str(entry.get("deployment_status", "PLANNED"))
     lic = entry.get("licensing_status")
     lic_upper = str(lic).upper() if lic else ""
+    sem_val = str(entry.get("semantic_feature_validity", "UNSPECIFIED")).upper()
+    sem_invalid = sem_val.startswith("INVALIDATED")
+    explicit_blocked = entry.get("commercial_eligible") is False
     technical_ok = status in ("VALIDATED", "APPROVED", "ACTIVE", "CANDIDATE")
     blocked_commercial = _is_licence_blocked_for_commercial(lic)
     non_comm = "NON_COMMERCIAL" in lic_upper
+    commercial_ok = (
+        technical_ok
+        and status in ("VALIDATED", "APPROVED", "ACTIVE")
+        and not blocked_commercial
+        and not non_comm
+        and not sem_invalid
+        and not explicit_blocked
+    )
+    if commercial_ok:
+        block_reason = None
+    elif sem_invalid or explicit_blocked:
+        block_reason = str(
+            entry.get("commercial_block_reason")
+            or f"semantic_feature_validity={sem_val}"
+        )
+    else:
+        block_reason = f"status={status}, licence={lic or 'MISSING'}"
     return {
         "model_id": entry.get("model_id"),
         "technical_available": technical_ok,
+        "semantic_feature_validity": sem_val,
         "research_eligible": technical_ok and status != "QUARANTINED",
         "development_eligible": technical_ok
-        and status not in ("QUARANTINED", "RETIRED"),
-        "commercial_eligible": (
-            technical_ok
-            and status in ("VALIDATED", "APPROVED", "ACTIVE")
-            and not blocked_commercial
-            and not non_comm
-        ),
+        and status not in ("QUARANTINED", "RETIRED")
+        and not sem_invalid,
+        "commercial_eligible": commercial_ok,
         "licensing_status": lic or "MISSING",
-        "commercial_block_reason": (
-            None
-            if (
-                technical_ok
-                and status in ("VALIDATED", "APPROVED", "ACTIVE")
-                and not blocked_commercial
-                and not non_comm
-            )
-            else f"status={status}, licence={lic or 'MISSING'}"
-        ),
+        "commercial_block_reason": block_reason,
     }
 
 

@@ -74,6 +74,11 @@ all = [
     "human-exe-ml[ml,train,dl,notebooks,dev]",
 ]
 
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*", "api*"]
+exclude = ["tests*", "artifacts*", "data*", "experiments*", "notebooks*", "reports*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

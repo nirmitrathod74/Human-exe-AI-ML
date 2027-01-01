@@ -80,6 +80,9 @@
       "artifact_checksum": "8972fa45c8a093f208ad8065d08177a6b4a5927f55954743927563f29f8a257a",
       "artifact_size_bytes": 9106080,
       "deployment_status": "CANDIDATE",
+      "semantic_feature_validity": "INVALIDATED_HISTORICAL_GROUPBY_MISALIGNMENT",
+      "commercial_eligible": false,
+      "commercial_block_reason": "Historical V1 cache had misaligned within-game expanding/rolling features (96.03% train / 92.02% val rows; 48.20% train / 45.76% val same-participant future leakage). Research inspection only; retrain V2 required.",
       "licensing_status": "CC-BY-4.0",
       "api_serving_ready": false
     },
