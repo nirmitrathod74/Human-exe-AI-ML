@@ -113,6 +113,20 @@ from src.models.delta_personalizer import (
 )
 from src.recovery.integrity import atomic_write_json
 from src.recovery.process_lock import ProcessLock
+from src.training.protocol_c_nested import (
+    DEFAULT_INNER_SPLITS,
+    DEFAULT_RECENCY_HALF_LIFE,
+    NESTED_CACHE_SOURCE,
+    NestedOffsetBundle,
+    NestedOffsetError,
+    build_nested_cache_provenance,
+    build_outer_train_inner_splits,
+    extract_verified_chrono_array,
+    hash_array_values,
+    hash_sequence,
+    load_nested_offset_cache,
+    tune_protocol_c_inner_params,
+)
 from src.utils.calibration_math import (
     DEFAULT_PLATT_EPS,
     apply_platt_logit,
@@ -1758,8 +1772,11 @@ def run_stage_cpc18_personalization(
     folds: list[Any],
     p_pop_a: np.ndarray,
     p_pop_c_by_fold: list[np.ndarray],
+    *,
+    nested_cache_dir: Path | None = None,
+    nested_bundles_by_fold: list[NestedOffsetBundle] | None = None,
 ) -> dict[str, Any]:
-    """Protocol A & corrected Protocol C all_past (1,317,120 refs), EB priors, recency, mirror aug & DEDUP_138!"""
+    """Protocol A & corrected Protocol C all_past (1,317,120 refs), nested inner tuning, EB priors & recency!"""
     _log(
         "=== STAGE 3: CPC18 FULL PERSONALIZATION (PROTO A & CORRECTED C), MIRROR AUG & DEDUP_138 ==="
     )
@@ -1791,6 +1808,7 @@ def run_stage_cpc18_personalization(
         total_consumed_refs = 0
         join_audits: list[dict[str, Any]] = []
         selected_pvs: list[float] = []
+        selected_pvs_rec: list[float] = []
         group_vars_by_fold: list[dict[str, float]] = []
 
         # Map each user to their outer fold
@@ -1802,63 +1820,158 @@ def run_stage_cpc18_personalization(
             Zs = scale_antisymmetric_diff(Z, stds)
             p_pop_f = p_pop_a if proto == "A" else p_pop_c_by_fold[fi]
 
-            # Inner-fold tuning of isotropic prior_var on sample of 40 outer-train users (fast & leak-free!)
-            rng_in = np.random.default_rng(SEED + fi)
-            tr_u_list = sorted(int(u) for u in f.train_users)
-            samp_u = rng_in.choice(
-                tr_u_list, size=min(40, len(tr_u_list)), replace=False
-            )
-            best_pv, best_ll = 0.01, 1e9
-            for pv in PRIOR_VAR_GRID:
-                lls = []
+            if proto == "A":
+                # Protocol A behavior preserved unchanged
+                rng_in = np.random.default_rng(SEED + fi)
+                tr_u_list = sorted(int(u) for u in f.train_users)
+                samp_u = rng_in.choice(
+                    tr_u_list, size=min(40, len(tr_u_list)), replace=False
+                )
+                best_pv, best_ll = 0.01, 1e9
+                for pv in PRIOR_VAR_GRID:
+                    lls = []
+                    for su in samp_u:
+                        idx_u = user_idx_map[int(su)]
+                        tgts = idx_u[(pg[idx_u] == 0) & (ps[idx_u] > 0)]
+                        for ri in tgts[::3]:
+                            hist = idx_u[idx_u < ri]
+                            if len(hist) == 0:
+                                continue
+                            d = fit_delta(
+                                Zs[hist], y[hist], p_pop_a[hist], prior_var=pv
+                            )
+                            pr = float(
+                                np.clip(
+                                    predict_with_delta(
+                                        Zs[ri : ri + 1], np.array([p_pop_a[ri]]), d
+                                    )[0],
+                                    PROB_EPS,
+                                    1.0 - PROB_EPS,
+                                )
+                            )
+                            lls.append(
+                                -(
+                                    float(y[ri]) * math.log(pr)
+                                    + (1.0 - float(y[ri])) * math.log(1.0 - pr)
+                                )
+                            )
+                    mll = float(np.mean(lls)) if lls else 1e9
+                    if mll < best_ll:
+                        best_ll = mll
+                        best_pv = pv
+                best_pv_rec = best_pv
+
+                deltas_tr = []
                 for su in samp_u:
                     idx_u = user_idx_map[int(su)]
-                    tgts = idx_u[(pg[idx_u] == 0) & (ps[idx_u] > 0)]
-                    # Use Protocol A pop prob safely (all users have OOF in p_pop_a excluded from themselves!)
-                    for ri in tgts[::3]:
-                        hist = idx_u[idx_u < ri]
-                        if len(hist) == 0:
-                            continue
-                        d = fit_delta(Zs[hist], y[hist], p_pop_a[hist], prior_var=pv)
-                        pr = float(
-                            np.clip(
-                                predict_with_delta(
-                                    Zs[ri : ri + 1], np.array([p_pop_a[ri]]), d
-                                )[0],
-                                PROB_EPS,
-                                1.0 - PROB_EPS,
+                    if len(idx_u) >= 20:
+                        deltas_tr.append(
+                            fit_delta(
+                                Zs[idx_u], y[idx_u], p_pop_a[idx_u], prior_var=0.05
                             )
                         )
-                        lls.append(
-                            -(
-                                float(y[ri]) * math.log(pr)
-                                + (1.0 - float(y[ri])) * math.log(1.0 - pr)
-                            )
+                d_mat = np.vstack(deltas_tr) if deltas_tr else np.zeros((1, Z.shape[1]))
+                gv_map: dict[str, float] = {}
+                sinv_eb = np.empty(Z.shape[1], dtype=np.float64)
+                for gn, g_idxs in DELTA_GROUP_MAP.items():
+                    v_est = float(
+                        np.clip(
+                            np.mean(d_mat[:, list(g_idxs)] ** 2) * 1.5, 0.0005, 0.15
                         )
-                mll = float(np.mean(lls)) if lls else 1e9
-                if mll < best_ll:
-                    best_ll = mll
-                    best_pv = pv
-            selected_pvs.append(best_pv)
-
-            # Bounded group-level empirical Bayes diagonal variances estimated strictly from outer-train users!
-            deltas_tr = []
-            for su in samp_u:
-                idx_u = user_idx_map[int(su)]
-                if len(idx_u) >= 20:
-                    deltas_tr.append(
-                        fit_delta(Zs[idx_u], y[idx_u], p_pop_a[idx_u], prior_var=0.05)
                     )
-            d_mat = np.vstack(deltas_tr) if deltas_tr else np.zeros((1, Z.shape[1]))
-            gv_map: dict[str, float] = {}
-            sinv_eb = np.empty(Z.shape[1], dtype=np.float64)
-            for gn, g_idxs in DELTA_GROUP_MAP.items():
-                v_est = float(
-                    np.clip(np.mean(d_mat[:, list(g_idxs)] ** 2) * 1.5, 0.0005, 0.15)
+                    gv_map[gn] = round(v_est, 6)
+                    for gi in g_idxs:
+                        sinv_eb[gi] = 1.0 / v_est
+            else:
+                # Protocol C: STRICT nested inner-fold offsets ONLY (NEVER fall back to p_pop_a!)
+                outer_tr_idx, inner_specs = build_outer_train_inner_splits(
+                    raw, f, n_inner_splits=DEFAULT_INNER_SPLITS, seed=SEED
                 )
-                gv_map[gn] = round(v_est, 6)
-                for gi in g_idxs:
-                    sinv_eb[gi] = 1.0 / v_est
+                chrono_steps = extract_verified_chrono_array(raw)
+                if nested_bundles_by_fold is not None:
+                    nbundle = nested_bundles_by_fold[fi]
+                    expected_prov = nbundle.provenance
+                elif nested_cache_dir is not None:
+                    r0_40 = [
+                        c
+                        for c in CPC18_CONTEXT_FEATURE_COLUMNS
+                        if c not in CPC18_DROPPED_DUP_COLS_106
+                    ]
+                    f72 = r0_40 + list(ALL_BEH_ECON_COLS)
+                    expected_prov = build_nested_cache_provenance(
+                        dataset_id="cpc18_dev_787",
+                        dataset_sha256=compute_sha256(
+                            ML_ROOT / "data/external/cpc18/all_cpc18_raw_data.csv"
+                        ),
+                        dev_partition_id="train_val_787",
+                        partition_manifest_sha256=compute_sha256(
+                            ML_ROOT / "reports/datasets/CPC18_PARTITION_MANIFEST.csv"
+                        ),
+                        outer_fold_id=fi,
+                        outer_train_users=[int(u) for u in f.train_users],
+                        outer_val_users=[int(u) for u in f.val_users],
+                        outer_train_signatures=list(f.train_signatures),
+                        outer_val_signatures=list(f.val_signatures),
+                        outer_train_row_idx=outer_tr_idx,
+                        inner_specs=inner_specs,
+                        feature_schema_hash=hash_sequence(f72),
+                        preprocessing_config={
+                            "imputation": "none_native_nan",
+                            "scaler": "none_tree_models",
+                            "delta_scaler": "sd_only_per_inner_fold_train_only_nan_to_zero",
+                        },
+                        population_model_config={
+                            "blend": "0.5_xgb_0.5_catboost",
+                            "xgb": {"n_estimators": 350, "max_depth": 5, "lr": 0.04},
+                            "catboost": {"iterations": 500, "depth": 6, "lr": 0.045},
+                        },
+                        labels_sha256=hash_array_values(y[outer_tr_idx]),
+                        random_seed=SEED,
+                    )
+                    nbundle = load_nested_offset_cache(
+                        nested_cache_dir,
+                        expected_outer_fold=fi,
+                        expected_n_rows=len(raw),
+                        expected_outer_train_idx=outer_tr_idx,
+                        expected_provenance=expected_prov,
+                        expected_inner_specs=inner_specs,
+                    )
+                else:
+                    raise NestedOffsetError(
+                        "Protocol C inner tuning and EB require strictly isolated nested "
+                        "inner-fold population offsets (`nested_cache_dir` or "
+                        "`nested_bundles_by_fold`). Refusing to fall back to Protocol A `p_pop_a`."
+                    )
+
+                tuned = tune_protocol_c_inner_params(
+                    outer_fold=f,
+                    inner_specs=inner_specs,
+                    nested_bundle=nbundle,
+                    expected_provenance=expected_prov,
+                    ordered_sigs=ordered_sigs,
+                    chrono_steps=chrono_steps,
+                    Z=Z,
+                    y=y,
+                    pg=pg,
+                    ps=ps,
+                    user_idx_map=user_idx_map,
+                    prior_var_grid=PRIOR_VAR_GRID,
+                    delta_group_map=DELTA_GROUP_MAP,
+                    sd_scale_fn=fit_sd_scale,
+                    scale_diff_fn=scale_antisymmetric_diff,
+                    delta_fit_fn=fit_delta,
+                    delta_predict_fn=predict_with_delta,
+                    prob_eps=PROB_EPS,
+                    seed=SEED,
+                    recency_half_life=DEFAULT_RECENCY_HALF_LIFE,
+                )
+                best_pv = float(tuned["best_prior_var_iso"])
+                best_pv_rec = float(tuned["best_prior_var_recency"])
+                gv_map = dict(tuned["eb_group_vars"])
+                sinv_eb = np.asarray(tuned["eb_sigma_inv"], dtype=np.float64)
+
+            selected_pvs.append(best_pv)
+            selected_pvs_rec.append(best_pv_rec)
             group_vars_by_fold.append(gv_map)
 
             # Evaluate validation users on pg==0 & ps>0 (Protocol C restricts target to ordered val_signatures,
@@ -1887,7 +2000,7 @@ def run_stage_cpc18_personalization(
                     "Missing p_pop on eligible history!"
                 )
                 total_consumed_refs += len(hist)
-                # 1. Isotropic 0.01 reference
+                # 1. Isotropic 0.01 reference (independent of inner tuning)
                 d01 = fit_delta(Zs[hist], y[hist], p_pop_f[hist], prior_var=0.01)
                 # 2. Inner-tuned isotropic
                 d_t = (
@@ -1897,14 +2010,14 @@ def run_stage_cpc18_personalization(
                 )
                 # 3. Group-level bounded EB diagonal prior
                 d_eb = fit_delta(Zs[hist], y[hist], p_pop_f[hist], sigma_inv=sinv_eb)
-                # 4. Recency-weighted decay (half_life = 100 steps)
+                # 4. Recency-weighted decay (half_life = 100 steps, independently tuned prior_var)
                 ages = np.arange(len(hist), 0, -1, dtype=np.float64)
-                w_rec = np.exp(-math.log(2.0) * ages / 100.0)
+                w_rec = np.exp(-math.log(2.0) * ages / DEFAULT_RECENCY_HALF_LIFE)
                 d_rec = fit_delta(
                     Zs[hist],
                     y[hist],
                     p_pop_f[hist],
-                    prior_var=best_pv,
+                    prior_var=best_pv_rec,
                     sample_weight=w_rec,
                 )
 
@@ -1938,8 +2051,12 @@ def run_stage_cpc18_personalization(
             "eligible_history_refs": total_eligible_refs,
             "consumed_history_refs": total_consumed_refs,
             "history_coverage_pct": 100.0,
+            "inner_offset_source": (
+                "protocol_a_oof" if proto == "A" else NESTED_CACHE_SOURCE
+            ),
             "join_audit_by_fold": join_audits if join_audits else None,
             "selected_prior_vars_by_fold": selected_pvs,
+            "selected_prior_vars_recency_by_fold": selected_pvs_rec,
             "group_eb_vars_by_fold": group_vars_by_fold,
             "models": {
                 "population_only": compute_metrics(yv, pp, uv),
@@ -2682,6 +2799,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--stages", nargs="+", default=list(ALL_STAGES), choices=ALL_STAGES
     )
     parser.add_argument("--resume", action="store_true", default=True)
+    parser.add_argument("--nested-cache-dir", type=Path, default=None)
     args = parser.parse_args(argv)
 
     if not args.confirm_training:
@@ -2795,7 +2913,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                         raw, ctx_df, beh_df, folds
                     )
                 run_stage_cpc18_personalization(
-                    raw, ctx_df, beh_df, Z, folds, p_pop_a, p_pop_c_by_fold
+                    raw,
+                    ctx_df,
+                    beh_df,
+                    Z,
+                    folds,
+                    p_pop_a,
+                    p_pop_c_by_fold,
+                    nested_cache_dir=args.nested_cache_dir,
                 )
                 # Free giant CPC18 arrays before Twin-2K / Secondary
                 raw = ctx_df = beh_df = Z = folds = p_pop_a = p_pop_c_by_fold = None

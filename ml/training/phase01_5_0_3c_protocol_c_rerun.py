@@ -34,6 +34,9 @@ ML_ROOT = Path(__file__).resolve().parent.parent
 if str(ML_ROOT) not in sys.path:
     sys.path.insert(0, str(ML_ROOT))
 
+from src.features.cpc18_behavioral_econ import ALL_BEH_ECON_COLS
+from src.features.cpc18_combined import CPC18_DROPPED_DUP_COLS_106
+from src.features.cpc18_context import CPC18_CONTEXT_FEATURE_COLUMNS
 from src.features.cpc18_k_protocols import select_protocol_c_targets_and_history
 from src.features.cpc18_temporal import build_crossed_participant_game_splits
 from src.models import delta_personalizer as dp
@@ -45,6 +48,22 @@ from src.models.delta_personalizer import (
     scale_antisymmetric_diff,
 )
 from src.recovery.integrity import atomic_write_json
+from src.training.protocol_c_nested import (
+    DEFAULT_INNER_SPLITS,
+    DEFAULT_RECENCY_HALF_LIFE,
+    NESTED_CACHE_SOURCE,
+    NestedInnerFoldSpec,
+    NestedOffsetBundle,
+    build_nested_cache_provenance,
+    build_outer_train_inner_splits,
+    extract_verified_chrono_array,
+    generate_nested_inner_offsets,
+    hash_array_values,
+    hash_sequence,
+    load_nested_offset_cache,
+    save_nested_offset_cache,
+    tune_protocol_c_inner_params,
+)
 from training._cli_common import (
     authorize_training,
     compute_sha256,
@@ -55,6 +74,8 @@ from training.phase01_5_0_3c_runner import (
     DELTA_GROUP_MAP,
     PROB_EPS,
     SEED,
+    _fit_cb,
+    _fit_xgb,
     _get_gpu_info,
     _load_cpc18_dev,
     compute_metrics,
@@ -63,9 +84,20 @@ from training.phase01_5_0_3c_runner import (
 )
 from training.phase01_5_0_3c_runner import EXP_DIR as HISTORICAL_EXP_DIR
 
-TASK_NAME = "phase01_5_0_3c_protocol_c_rerun"
-DEFAULT_OUTPUT_DIR = ML_ROOT / "experiments" / "phase01_5_0_3c_protocol_c_corrected"
+TASK_NAME = "phase01_5_0_3c_protocol_c_nested_rerun"
+DEFAULT_OUTPUT_DIR = ML_ROOT / "experiments" / "phase01_5_0_3c_protocol_c_nested_v1"
+DEFAULT_NESTED_CACHE_DIR = ML_ROOT / "experiments" / "phase01_5_0_3c_nested_offsets_v1"
 CACHE_PATH = HISTORICAL_EXP_DIR / "pop_oof_cache.npz"
+POP_PREPROC_CONFIG: dict[str, Any] = {
+    "imputation": "none_native_nan",
+    "scaler": "none_tree_models",
+    "delta_scaler": "sd_only_per_inner_fold_train_only_nan_to_zero",
+}
+POP_MODEL_CONFIG: dict[str, Any] = {
+    "blend": "0.5_xgb_0.5_catboost",
+    "xgb": {"n_estimators": 350, "max_depth": 5, "lr": 0.04},
+    "catboost": {"iterations": 500, "depth": 6, "lr": 0.045},
+}
 HISTORICAL_MANIFEST_PATH = HISTORICAL_EXP_DIR / "frozen_run_manifest.json"
 HISTORICAL_PERS_PATH = HISTORICAL_EXP_DIR / "cpc18_personalization_summary.json"
 ECE_DEFINITION = (
@@ -412,6 +444,22 @@ def _summarize_subset(
             metric="log_loss",
             n_boot=n_boot,
         ),
+        "boot_rec_vs_d01_ll": paired_participant_bootstrap(
+            y,
+            preds["fit_delta_recency_hl100"],
+            preds["fit_delta_iso_0_01"],
+            users,
+            metric="log_loss",
+            n_boot=n_boot,
+        ),
+        "boot_tuned_vs_d01_ll": paired_participant_bootstrap(
+            y,
+            preds["fit_delta_iso_inner_tuned"],
+            preds["fit_delta_iso_0_01"],
+            users,
+            metric="log_loss",
+            n_boot=n_boot,
+        ),
         "best_variant_by_log_loss": best_by_ll,
         "best_variant_by_participant_macro_log_loss": best_by_macro_ll,
         "elapsed_sec": round(elapsed_sec, 2),
@@ -496,10 +544,31 @@ def _reconcile_duplicate_pairs(
     }
 
 
+def _build_pop_x72(
+    ctx_df: pd.DataFrame, beh_df: pd.DataFrame
+) -> tuple[np.ndarray, list[str]]:
+    """Build exact 72-feature population matrix (R0_CTX_BEH_ECON_72) and ordered names."""
+    r0_40 = [
+        c for c in CPC18_CONTEXT_FEATURE_COLUMNS if c not in CPC18_DROPPED_DUP_COLS_106
+    ]
+    f72 = r0_40 + list(ALL_BEH_ECON_COLS)
+    X_72 = np.concatenate(
+        [
+            ctx_df[r0_40].to_numpy(dtype=np.float32),
+            beh_df[list(ALL_BEH_ECON_COLS)].to_numpy(dtype=np.float32),
+        ],
+        axis=1,
+    )
+    return X_72, f72
+
+
 def run_corrected_protocol_c_evaluation(
     *,
     output_dir: Path,
     authorization: Any,
+    nested_cache_dir: Path = DEFAULT_NESTED_CACHE_DIR,
+    generate_nested_cache: bool = False,
+    n_inner_splits: int = DEFAULT_INNER_SPLITS,
     n_boot: int = 2000,
 ) -> dict[str, Any]:
     require_training_authorization(TASK_NAME, authorization)
@@ -508,14 +577,22 @@ def run_corrected_protocol_c_evaluation(
     t_start = time.perf_counter()
     git_head, dirty_files = _git_info()
 
-    raw, _ctx_df, _beh_df, Z = _load_cpc18_dev()
+    raw, ctx_df, beh_df, Z = _load_cpc18_dev()
+    X_72, f72 = _build_pop_x72(ctx_df, beh_df)
+    feature_schema_hash = hash_sequence(f72)
+    dataset_sha = compute_sha256(ML_ROOT / "data/external/cpc18/all_cpc18_raw_data.csv")
+    part_manifest_sha = compute_sha256(
+        ML_ROOT / "reports/datasets/CPC18_PARTITION_MANIFEST.csv"
+    )
     folds, dup_groups = build_crossed_participant_game_splits(
         raw, n_splits=5, seed=SEED
     )
     y = raw["B"].to_numpy(dtype=np.int8)
     ps = raw["prior_subj_count"].to_numpy(dtype=np.int32)
     pg = raw["prior_game_count"].to_numpy(dtype=np.int32)
+    is_pg0 = pg == 0
     ordered_sigs = raw["ordered_gamble_sig"].to_numpy(dtype=object)
+    chrono_steps = extract_verified_chrono_array(raw)
     is_first_canon = ~raw.duplicated(
         subset=["SubjID", "canon_unordered_sig"], keep="first"
     ).to_numpy(dtype=bool)
@@ -524,7 +601,7 @@ def run_corrected_protocol_c_evaluation(
         for u, g in raw.groupby("SubjID", sort=False)
     }
 
-    p_pop_a, p_pop_c_by_fold, cache_audit = validate_pop_oof_cache(
+    _p_pop_a_unused, p_pop_c_by_fold, cache_audit = validate_pop_oof_cache(
         raw,
         folds,
         ordered_sigs=ordered_sigs,
@@ -532,10 +609,10 @@ def run_corrected_protocol_c_evaluation(
         pg=pg,
         ps=ps,
     )
+    del _p_pop_a_unused  # Protocol C NEVER uses Protocol A OOF offsets anywhere!
 
     opt_stats_by_phase: dict[str, OptimizerStats] = {
-        "inner_tune_iso": OptimizerStats(),
-        "outer_train_eb_fit": OptimizerStats(),
+        "inner_tune_iso_and_recency": OptimizerStats(),
         "eval_fit_delta_iso_0_01": OptimizerStats(),
         "eval_fit_delta_iso_inner_tuned": OptimizerStats(),
         "eval_fit_delta_group_eb": OptimizerStats(),
@@ -549,72 +626,154 @@ def run_corrected_protocol_c_evaluation(
     ev_hist_lens: list[int] = []
     preds_acc: dict[str, list[float]] = {v: [] for v in VARIANTS}
     selected_pvs: list[float] = []
+    selected_pvs_rec: list[float] = []
     group_vars_by_fold: list[dict[str, float]] = []
     join_audits: list[dict[str, Any]] = []
+    inner_pop_audit: list[dict[str, Any]] = []
+    inner_tune_counts: list[dict[str, Any]] = []
     total_refs = 0
 
     for fi, f in enumerate(folds):
+        t_fold = time.perf_counter()
         stds = fit_sd_scale(Z[f.protocol_c_train_idx])
         Zs = scale_antisymmetric_diff(Z, stds)
         p_pop_f = p_pop_c_by_fold[fi]
 
-        # Inner-fold tuning of isotropic prior_var on sample of 40 outer-train users (exact original config)
-        rng_in = np.random.default_rng(SEED + fi)
-        tr_u_list = sorted(int(u) for u in f.train_users)
-        samp_u = rng_in.choice(tr_u_list, size=min(40, len(tr_u_list)), replace=False)
-        best_pv, best_ll = 0.01, 1e9
-        with track_optimizer(opt_stats_by_phase["inner_tune_iso"]):
-            for pv in PRIOR_VAR_GRID:
-                lls = []
-                for su in samp_u:
-                    idx_u = user_idx_map[int(su)]
-                    tgts = idx_u[(pg[idx_u] == 0) & (ps[idx_u] > 0)]
-                    for ri in tgts[::3]:
-                        hist = idx_u[idx_u < ri]
-                        if len(hist) == 0:
-                            continue
-                        d = fit_delta(Zs[hist], y[hist], p_pop_a[hist], prior_var=pv)
-                        pr = float(
-                            np.clip(
-                                predict_with_delta(
-                                    Zs[ri : ri + 1], np.array([p_pop_a[ri]]), d
-                                )[0],
-                                PROB_EPS,
-                                1.0 - PROB_EPS,
-                            )
-                        )
-                        lls.append(
-                            -(
-                                float(y[ri]) * math.log(pr)
-                                + (1.0 - float(y[ri])) * math.log(1.0 - pr)
-                            )
-                        )
-                mll = float(np.mean(lls)) if lls else 1e9
-                if mll < best_ll:
-                    best_ll = mll
-                    best_pv = pv
-        selected_pvs.append(best_pv)
+        outer_tr_idx, inner_specs = build_outer_train_inner_splits(
+            raw, f, n_inner_splits=n_inner_splits, seed=SEED
+        )
+        prov_kwargs: dict[str, Any] = {
+            "dataset_id": "cpc18_dev_787",
+            "dataset_sha256": dataset_sha,
+            "dev_partition_id": "train_val_787",
+            "partition_manifest_sha256": part_manifest_sha,
+            "feature_schema_hash": feature_schema_hash,
+            "preprocessing_config": POP_PREPROC_CONFIG,
+            "population_model_config": POP_MODEL_CONFIG,
+        }
+        expected_prov = build_nested_cache_provenance(
+            outer_fold_id=fi,
+            outer_train_users=[int(u) for u in f.train_users],
+            outer_val_users=[int(u) for u in f.val_users],
+            outer_train_signatures=list(f.train_signatures),
+            outer_val_signatures=list(f.val_signatures),
+            outer_train_row_idx=outer_tr_idx,
+            inner_specs=inner_specs,
+            labels_sha256=hash_array_values(y[outer_tr_idx]),
+            random_seed=SEED,
+            **prov_kwargs,
+        )
 
-        # Bounded group-level empirical Bayes diagonal variances estimated strictly from outer-train users
-        deltas_tr = []
-        with track_optimizer(opt_stats_by_phase["outer_train_eb_fit"]):
-            for su in samp_u:
-                idx_u = user_idx_map[int(su)]
-                if len(idx_u) >= 20:
-                    deltas_tr.append(
-                        fit_delta(Zs[idx_u], y[idx_u], p_pop_a[idx_u], prior_var=0.05)
-                    )
-        d_mat = np.vstack(deltas_tr) if deltas_tr else np.zeros((1, Z.shape[1]))
-        gv_map: dict[str, float] = {}
-        sinv_eb = np.empty(Z.shape[1], dtype=np.float64)
-        for gn, g_idxs in DELTA_GROUP_MAP.items():
-            v_est = float(
-                np.clip(np.mean(d_mat[:, list(g_idxs)] ** 2) * 1.5, 0.0005, 0.15)
+        if generate_nested_cache:
+
+            def _fit_blend(
+                X_tr: np.ndarray,
+                y_tr: np.ndarray,
+                X_pr: np.ndarray,
+                sp: NestedInnerFoldSpec,
+            ) -> np.ndarray:
+                in_seed = SEED + sp.outer_fold * 100 + sp.inner_fold
+                t_in = time.perf_counter()
+                mx, dx = _fit_xgb(
+                    X_tr, y_tr, n_estimators=350, max_depth=5, lr=0.04, seed=in_seed
+                )
+                mc, dc = _fit_cb(
+                    X_tr, y_tr, iterations=500, depth=6, lr=0.045, seed=in_seed
+                )
+                in_elapsed = round(time.perf_counter() - t_in, 2)
+                inner_pop_audit.append(
+                    {
+                        "outer_fold": sp.outer_fold,
+                        "inner_fold": sp.inner_fold,
+                        "n_fit_rows": len(X_tr),
+                        "n_pred_rows": len(X_pr),
+                        "xgb_device": dx,
+                        "cb_device": dc,
+                        "cpu_fallback": dx != "cuda" or dc != "GPU",
+                        "elapsed_sec": in_elapsed,
+                    }
+                )
+                print(
+                    f"[{now_ist_str()}]   Inner fit outer={sp.outer_fold} inner={sp.inner_fold} "
+                    f"fit={len(X_tr)} pred={len(X_pr)} xgb={dx} cb={dc} ({in_elapsed:.2f}s)",
+                    flush=True,
+                )
+                return (
+                    0.5 * mx.predict_proba(X_pr)[:, 1]
+                    + 0.5 * mc.predict_proba(X_pr)[:, 1]
+                )
+
+            nbundle: NestedOffsetBundle = generate_nested_inner_offsets(
+                ordered_df=raw,
+                X=X_72,
+                y=y,
+                is_pg0=is_pg0,
+                outer_fold=f,
+                expected_provenance_kwargs=prov_kwargs,
+                fit_predict_fn=_fit_blend,
+                authorization=authorization,
+                task_name=TASK_NAME,
+                n_inner_splits=n_inner_splits,
+                seed=SEED,
             )
-            gv_map[gn] = round(v_est, 6)
-            for gi in g_idxs:
-                sinv_eb[gi] = 1.0 / v_est
+            save_nested_offset_cache(nested_cache_dir, nbundle)
+        else:
+            nbundle = load_nested_offset_cache(
+                nested_cache_dir,
+                expected_outer_fold=fi,
+                expected_n_rows=len(raw),
+                expected_outer_train_idx=outer_tr_idx,
+                expected_provenance=expected_prov,
+                expected_inner_specs=inner_specs,
+            )
+
+        # Strictly isolated inner tuning (iso + independent recency) & EB variance estimation
+        with track_optimizer(opt_stats_by_phase["inner_tune_iso_and_recency"]):
+            tuned = tune_protocol_c_inner_params(
+                outer_fold=f,
+                inner_specs=inner_specs,
+                nested_bundle=nbundle,
+                expected_provenance=expected_prov,
+                ordered_sigs=ordered_sigs,
+                chrono_steps=chrono_steps,
+                Z=Z,
+                y=y,
+                pg=pg,
+                ps=ps,
+                user_idx_map=user_idx_map,
+                prior_var_grid=PRIOR_VAR_GRID,
+                delta_group_map=DELTA_GROUP_MAP,
+                sd_scale_fn=fit_sd_scale,
+                scale_diff_fn=scale_antisymmetric_diff,
+                delta_fit_fn=fit_delta,
+                delta_predict_fn=predict_with_delta,
+                prob_eps=PROB_EPS,
+                seed=SEED,
+                recency_half_life=DEFAULT_RECENCY_HALF_LIFE,
+            )
+        best_pv = float(tuned["best_prior_var_iso"])
+        best_pv_rec = float(tuned["best_prior_var_recency"])
+        gv_map = dict(tuned["eb_group_vars"])
+        sinv_eb = np.asarray(tuned["eb_sigma_inv"], dtype=np.float64)
+        selected_pvs.append(best_pv)
+        selected_pvs_rec.append(best_pv_rec)
         group_vars_by_fold.append(gv_map)
+        inner_tune_counts.append(
+            {
+                "outer_fold": fi,
+                "n_inner_eval_targets": int(tuned["n_inner_eval_targets"]),
+                "n_eb_users": int(tuned["n_eb_users"]),
+                "best_prior_var_iso": best_pv,
+                "best_prior_var_recency": best_pv_rec,
+                "best_inner_ll_iso": tuned["best_inner_ll_iso"],
+                "best_inner_ll_recency": tuned["best_inner_ll_recency"],
+            }
+        )
+        print(
+            f"[{now_ist_str()}] Outer f{fi}: inner_eval_targets={tuned['n_inner_eval_targets']} "
+            f"eb_users={tuned['n_eb_users']} pv_iso={best_pv} pv_rec={best_pv_rec}",
+            flush=True,
+        )
 
         # Exact corrected Protocol C target & strictly-prior history selection
         eval_pairs, c_audit = select_protocol_c_targets_and_history(
@@ -641,13 +800,13 @@ def run_corrected_protocol_c_evaluation(
             with track_optimizer(opt_stats_by_phase["eval_fit_delta_group_eb"]):
                 d_eb = fit_delta(Zs[hist], y[hist], p_pop_f[hist], sigma_inv=sinv_eb)
             ages = np.arange(len(hist), 0, -1, dtype=np.float64)
-            w_rec = np.exp(-math.log(2.0) * ages / 100.0)
+            w_rec = np.exp(-math.log(2.0) * ages / DEFAULT_RECENCY_HALF_LIFE)
             with track_optimizer(opt_stats_by_phase["eval_fit_delta_recency_hl100"]):
                 d_rec = fit_delta(
                     Zs[hist],
                     y[hist],
                     p_pop_f[hist],
-                    prior_var=best_pv,
+                    prior_var=best_pv_rec,
                     sample_weight=w_rec,
                 )
 
@@ -671,6 +830,11 @@ def run_corrected_protocol_c_evaluation(
             preds_acc["fit_delta_recency_hl100"].append(
                 float(predict_with_delta(z0, p0, d_rec)[0])
             )
+        print(
+            f"[{now_ist_str()}] Outer f{fi} COMPLETE: targets={c_audit['matched_targets']} "
+            f"refs={c_audit['history_refs']} ({time.perf_counter() - t_fold:.2f}s)",
+            flush=True,
+        )
 
     rows_arr = np.asarray(eval_rows, dtype=np.int64)
     y_arr = np.asarray(ev_y, dtype=np.int8)
@@ -679,9 +843,13 @@ def run_corrected_protocol_c_evaluation(
     hl_arr = np.asarray(ev_hist_lens, dtype=np.int64)
     preds_arr = {v: np.asarray(preds_acc[v], dtype=np.float64) for v in VARIANTS}
 
-    # Verify mandatory primary invariants
+    # Verify mandatory primary invariants (identical target set across all variants)
     assert len(rows_arr) == 4467, f"Expected 4467 primary targets, got {len(rows_arr)}"
     assert len(np.unique(rows_arr)) == 4467, "Duplicate primary target row IDs!"
+    assert len(np.unique(u_arr)) == 787, (
+        f"Expected 787 primary participants, got {len(np.unique(u_arr))}"
+    )
+    assert all(len(preds_arr[v]) == 4467 for v in VARIANTS)
     assert total_refs == 1317120, f"Expected 1317120 history refs, got {total_refs}"
     assert sum(a["missing_targets"] for a in join_audits) == 0
     assert sum(a["extra_targets"] for a in join_audits) == 0
@@ -709,6 +877,13 @@ def run_corrected_protocol_c_evaluation(
     dup_recon = _reconcile_duplicate_pairs(raw, folds, dup_groups, rows_arr)
     strict_mask = is_first_canon[rows_arr]
     strict_refs = int(hl_arr[strict_mask].sum())
+    assert int(strict_mask.sum()) == 4427, (
+        f"Expected 4427 strict first-exposure targets, got {int(strict_mask.sum())}"
+    )
+    assert strict_refs == 1306450, (
+        f"Expected 1306450 strict first-exposure history refs, got {strict_refs}"
+    )
+    assert len(np.unique(u_arr[strict_mask])) == 787
     strict_preds = {v: preds_arr[v][strict_mask] for v in VARIANTS}
     strict_summary = _summarize_subset(
         "corrected_protocol_c_strict_first_exposure",
@@ -821,11 +996,21 @@ def run_corrected_protocol_c_evaluation(
             for rel in (
                 "training/phase01_5_0_3c_protocol_c_rerun.py",
                 "training/phase01_5_0_3c_runner.py",
+                "src/training/protocol_c_nested.py",
                 "src/features/cpc18_temporal.py",
                 "src/features/cpc18_k_protocols.py",
                 "src/models/delta_personalizer.py",
             )
         },
+        "protocol_c_inner_isolation": NESTED_CACHE_SOURCE,
+        "nested_cache_dir": str(nested_cache_dir),
+        "n_inner_splits": int(n_inner_splits),
+        "selected_prior_vars_recency_by_fold": selected_pvs_rec,
+        "inner_pop_audit": inner_pop_audit,
+        "inner_tune_counts": inner_tune_counts,
+        "xgb_fit_count": len(inner_pop_audit),
+        "cb_fit_count": len(inner_pop_audit),
+        "cpu_fallback_count": sum(1 for x in inner_pop_audit if x["cpu_fallback"]),
         "input_hashes": {
             "pop_oof_cache.npz": compute_sha256(CACHE_PATH),
             "frozen_run_manifest.json": compute_sha256(HISTORICAL_MANIFEST_PATH),
@@ -865,6 +1050,16 @@ def run_corrected_protocol_c_evaluation(
         output_dir / "validation_audit.json", cache_audit, keep_backup=False
     )
     atomic_write_json(output_dir / "run_manifest.json", run_manifest, keep_backup=False)
+    np.savez_compressed(
+        output_dir / "per_target_predictions.npz",
+        row_idx=rows_arr,
+        y=y_arr,
+        users=u_arr,
+        folds=f_arr,
+        hist_lens=hl_arr,
+        strict_first_mask=strict_mask,
+        **{f"p_{v}": preds_arr[v] for v in VARIANTS},
+    )
 
     # Write concise execution_summary.md
     lines = [
@@ -934,21 +1129,29 @@ def run_corrected_protocol_c_evaluation(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Isolated corrected Protocol C fit_delta rerun (Issue 03)."
+        description="Isolated nested Protocol C fit_delta rerun (Prompt 06)."
     )
     parser.add_argument("--confirm-training", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--nested-cache-dir", type=Path, default=DEFAULT_NESTED_CACHE_DIR
+    )
+    parser.add_argument("--generate-nested-cache", action="store_true")
+    parser.add_argument("--n-inner-splits", type=int, default=DEFAULT_INNER_SPLITS)
     parser.add_argument("--n-boot", type=int, default=2000)
     args = parser.parse_args(argv)
 
     auth = authorize_training(
         TASK_NAME,
         confirm=bool(args.confirm_training),
-        source="cli_protocol_c_rerun",
+        source="cli_protocol_c_nested_rerun",
     )
     out = run_corrected_protocol_c_evaluation(
         output_dir=args.output_dir,
         authorization=auth,
+        nested_cache_dir=args.nested_cache_dir,
+        generate_nested_cache=bool(args.generate_nested_cache),
+        n_inner_splits=int(args.n_inner_splits),
         n_boot=int(args.n_boot),
     )
     prim = out["primary"]
