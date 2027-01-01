@@ -1,12 +1,19 @@
 # Virtual environments
 .venv/
 venv/
+
+# Python, test, lint, build & notebook caches
 __pycache__/
 *.py[cod]
-*.pyc
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 .ipynb_checkpoints/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
 
 # Secrets & environment
 .env
@@ -15,7 +22,7 @@ __pycache__/
 *.key
 *.pem
 
-# Logs, locks & databases
+# Logs, locks, temp files & local databases
 *.log
 *.lock
 *.sqlite
@@ -42,7 +49,7 @@ artifacts/
 backups/
 checkpoints/
 
-# Raw, interim, processed, and external datasets (never redistribute raw/restricted data)
+# Raw, interim, processed & external datasets (never redistribute raw/restricted data)
 data/raw/
 data/processed/
 data/interim/
@@ -53,6 +60,11 @@ experiments/*
 !experiments/phase2/
 experiments/phase2/*
 !experiments/phase2/feature_level_columns.json
+
+# Redundant regenerated Phase 2/3 disposable outputs (canonical split lives in data/splits/)
+reports/phase2/fold_assignments.csv
+reports/phase2/test_results.txt
+reports/phase3/TEST_RESULTS.txt
 
 # IDE & OS clutter
 .vscode/

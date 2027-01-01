@@ -54,7 +54,7 @@
 - Implemented **9 roadmap capability contracts** (`src/models/roadmap_models.py`) including MAD-based `compute_robust_z_score`.
 - Personality scoring v2 adds `normalized_0_100` and strict item ID validation (`PENDING_OFFICIAL_KEY_VERIFICATION`).
 - PostgreSQL 18 Windows service detected running; live DB migration is `PENDING_LIVE_DB_CREDENTIALS` (isolated SQLite persistence tests pass).
-- Automated tests: **`28 passed, 0 failed`** (`4.14s`).
+- Automated tests: **`28 passed, 0 failed, 1 warning`** (`4.14s`; `StarletteDeprecationWarning` on `httpx`/`starlette.testclient`).
 
 ## 9. Exact Artifacts & Commands
 - **v1 Champion (preserved)**: `ml/artifacts/models/risk_choice_model_v1.joblib` (backup: `ml/backups/v1/`)

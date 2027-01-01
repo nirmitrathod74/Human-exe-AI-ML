@@ -42,7 +42,7 @@
 - **Algorithm Comparison (`MODEL_COMPARISON_V3.csv`)**: `catboost_v2 0.09344`, `lightgbm_v2 0.09518`, `xgboost_v2 0.09522`, `hist_gbr 0.09526`, `extra_trees 0.09895`, `mlp_compact 0.10666`, `elastic_net 0.10811`, `svr_rbf_sub4k 0.10835`, `knn_k15 0.10979`.
 
 ## 5. Exact Artifacts & Test Results
-- **Tests**: **`33 passed, 0 failed`** (`2.37s`, saved in `reports/phase3/TEST_RESULTS.txt`).
+- **Tests**: **`33 passed, 0 failed, 1 warning`** (`2.37s`; `StarletteDeprecationWarning` on `httpx`/`starlette.testclient`).
 - **Best v3 Candidate**: `ml/artifacts/candidates/v3/risk_choice_v3_slsqp_ensemble.joblib` (`5.288 MB`, SHA-256 `ee1a5136046a11a39a261f8fcd150a88249259f7ff778e4a1c63ade8a0296bd3`).
 - **Preserved v1 & v2**: Untouched in `ml/artifacts/models/` & `ml/artifacts/candidates/v2/` & `ml/backups/v1/`.
 - **Git Push**: **None performed** (per Phase 3 instructions).
