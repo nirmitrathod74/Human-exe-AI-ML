@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-28T16:33:00+00:00",
-  "total_downloaded_external_and_raw_mb": 69.456,
+  "generated_at_utc": "2026-12-30T18:20:00+00:00",
+  "total_downloaded_external_and_raw_mb": 143.517,
   "datasets": {
     "choices13k": {
       "status": "DOWNLOADED_PREVIOUSLY",
@@ -29,6 +29,36 @@
       "commit_sha": "b58316bfe718ba898b4a6f332624186b17140061",
       "license": "Apache-2.0",
       "manifest_file": "ml/data/external/goemotions/manifest.json"
+    },
+    "brighter_eng_hin": {
+      "status": "NEWLY_DOWNLOADED_PHASE_01_4_1",
+      "path": "ml/data/external/brighter/",
+      "size_bytes": 779849,
+      "source_url": "https://huggingface.co/datasets/brighter-dataset/BRIGHTER-emotion-categories",
+      "license": "CC-BY-4.0",
+      "languages": ["eng", "hin"],
+      "sha256": {
+        "eng/train-00000-of-00001.parquet": "b6d668f4bc0081c22e5b4be0679498709676acbf6288a2d81037ab01ac1e28f8",
+        "eng/dev-00000-of-00001.parquet": "82e6a08eebef0c1cf2b6fc30497b746b38566686e1468e1ff03c052c52c037ca",
+        "eng/test-00000-of-00001.parquet": "d2ffa29d9f55227c4630a6287f1ac76325047abf2c21d7431e04190cc22c3548",
+        "hin/train-00000-of-00001.parquet": "07c627191206781e799926f7cc38ba4590cfcec629f7e375efdbc4e04796645a",
+        "hin/dev-00000-of-00001.parquet": "598d9ca26f20b20ab4226de4296099f6c65487aad9cda893fcb1b599fbd2ba2e",
+        "hin/test-00000-of-00001.parquet": "88140ab209f0e1b0b13fab2cdbecdcb1e363d6caaebe106357ac15c8953ae0b4"
+      },
+      "quality_notes": "dev and test contain 2x exact-text duplicates with distinct IDs; eng has 100% structural null disgust column; 2 conflicting label groups in eng/test; cross-split overlap eng tr&te=3, hin tr&dv=1"
+    },
+    "bhasha_abhijnaanam": {
+      "status": "NEWLY_DOWNLOADED_PHASE_01_4_2_2",
+      "path": "ml/data/external/bhasha_abhijnaanam/",
+      "size_bytes": 76878478,
+      "source_url": "https://huggingface.co/datasets/ai4bharat/Bhasha-Abhijnaanam",
+      "license": "CC0-1.0",
+      "languages": ["22 Indic languages including Hindi, Gujarati, Marathi, Nepali (no English)"],
+      "sha256": {
+        "bhasha-abhijnaanam.zip": "be4bd82c5b9b54528393bcbf4542a4f7f2ac9ee4fc1a3609f0ed685a1d252c19",
+        "bhasha-abhijnaanam.json": "7f3290c418c00306b3ba9d5abf41bb6dfec827b4ccc4438651b70fab1787b787"
+      },
+      "quality_notes": "88014 rows; 20247 duplicate unique_identifier values; 32193 missing romanized sentence; 0 missing native sentence; used strictly for zero-training LID evaluation"
     }
   }
 }

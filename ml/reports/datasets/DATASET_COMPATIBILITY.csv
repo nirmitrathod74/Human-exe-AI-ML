@@ -10,3 +10,8 @@ movielens,LICENCE_RESTRICTED,Research-only licence; no commercial training permi
 longmemeval,REFERENCE_ONLY,MIT licence; memory evaluation benchmark reference only
 bls_tus,REFERENCE_ONLY,Activity taxonomy reference only
 hbd1_scenario_bank_300,AWAITING_PERMISSION,First-party unlabelled scenarios; requires human review and consented participant choices before training
+brighter_eng_hin,SEPARATE_MODEL_REQUIRED,CC-BY-4.0; human-annotated multi-label emotion data (eng + hin). Deduplicate dev/test 2x IDs and mask eng structural null disgust before future separate emotion model training
+bhasha_abhijnaanam,EVALUATION_ONLY,CC0-1.0; downloaded 88014 rows across 22 Indic languages (native+romanized; no English; includes hi/gu and Devanagari confusers like mr/ne). Zero-training LID benchmark only; do NOT merge into CPC18 behavioural model
+indicsentiment_hi_gu,INSUFFICIENT_INFORMATION,Contains hi/gu validation and test JSON splits; license not declared on HF card or README header so pending primary verification before download
+dfe_db,EXTERNAL_BENCHMARK_ONLY,CC-BY-SA-4.0 (ShareAlike copyleft requires legal review for closed-source commercial training); check study overlap with CPC18 before any external benchmark use
+hinglish_youtube_sentiment,INSUFFICIENT_INFORMATION,Community-uploaded YouTube comments tagged CC-BY-4.0; source-platform copyright and annotation methodology require verification before commercial training
