@@ -1,0 +1,51 @@
+{
+  "manifest_version": "1.0.0",
+  "contract_version": "uci_student_contract_v1.0.0",
+  "dataset_id": "uci_student_success_697",
+  "notes": "Candidate-only UCI 697 manifest separate from core model_release_manifest.json to keep release-manifest active serving state untouched. No model here is approved for production, commercial use, or automated educational decisions.",
+  "blocked_historical_artifacts": [
+    {
+      "artifact_path": "artifacts/experimental/phase01_4_9/uci_student/uci_student_first_sem_lgb.joblib",
+      "artifact_checksum": "b69668ed54c15f79f8366e44055142f0c0105860a45b616896f837bb6485cf95",
+      "deployment_status": "BLOCKED",
+      "commercial_eligible": false,
+      "block_reason": "Historical 30-feature artifact contains forbidden post-admission columns ('Tuition fees up to date', 'Debtor'). Retained for audit only."
+    }
+  ],
+  "candidates": [
+    {
+      "model_id": "uci_student_admission_strict_18_v2",
+      "model_version": "2.0.0-candidate",
+      "prediction_horizon": "pre_enrollment",
+      "algorithm": "xgboost",
+      "n_features": 18,
+      "feature_schema_version": "uci_student_contract_v1.0.0",
+      "schema_sha256": "3052d8e63adcc6729892063ee9a8ebc2e2c4a7fcd3a1d928cc5c56f9c24ee514",
+      "artifact_path": "artifacts/uci_student/v2_admission_strict_18/model.joblib",
+      "artifact_checksum": "5e47caaa3624569eeefef78360a6f82d8fdc3f723cd4b7ffcfacd601ae137571",
+      "artifact_size_bytes": 1139781,
+      "deployment_status": "CANDIDATE",
+      "commercial_eligible": false,
+      "api_serving_ready": false,
+      "automated_decision_allowed": false,
+      "licensing_status": "CC-BY-4.0"
+    },
+    {
+      "model_id": "uci_student_semester1_strict_28_v2",
+      "model_version": "2.0.0-candidate",
+      "prediction_horizon": "post_first_semester",
+      "algorithm": "xgboost",
+      "n_features": 28,
+      "feature_schema_version": "uci_student_contract_v1.0.0",
+      "schema_sha256": "37950f4c9d434b8321fa7d6fe6d22a0c39123dc9310aa89f292c98ac95d97ffb",
+      "artifact_path": "artifacts/uci_student/v2_semester1_strict_28/model.joblib",
+      "artifact_checksum": "05e605efbca3f7e80c02730a191c5918a6dacbb651e977c01e204d1235c134aa",
+      "artifact_size_bytes": 1158265,
+      "deployment_status": "CANDIDATE",
+      "commercial_eligible": false,
+      "api_serving_ready": false,
+      "automated_decision_allowed": false,
+      "licensing_status": "CC-BY-4.0"
+    }
+  ]
+}
