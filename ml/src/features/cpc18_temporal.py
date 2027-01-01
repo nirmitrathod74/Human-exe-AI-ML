@@ -243,6 +243,28 @@ def _compute_scope_history(
 
     tgrp = tmp.groupby(group_cols, sort=False)
 
+    drop_levels = list(range(len(group_cols)))
+
+    def _aligned_expanding_mean(col: str) -> np.ndarray:
+        return (
+            tgrp[col]
+            .expanding(min_periods=1)
+            .mean()
+            .reset_index(level=drop_levels, drop=True)
+            .reindex(tmp.index)
+            .to_numpy(dtype=np.float64)
+        )
+
+    def _aligned_rolling_mean(col: str, w: int) -> np.ndarray:
+        return (
+            tgrp[col]
+            .rolling(window=w, min_periods=1)
+            .mean()
+            .reset_index(level=drop_levels, drop=True)
+            .reindex(tmp.index)
+            .to_numpy(dtype=np.float64)
+        )
+
     feats: dict[str, np.ndarray] = {
         f"prior_trial_count_{scope}": prior_count,
         f"prev_choice_b_{scope}": tmp["_prev_b"].to_numpy(dtype=np.float64),
@@ -256,46 +278,22 @@ def _compute_scope_history(
         f"prev_displayed_loss_{scope}": tmp["_prev_disp_loss"].to_numpy(
             dtype=np.float64
         ),
-        # Expanding (full prior history) averages computed on already-shifted series
-        f"hist_choice_b_rate_{scope}": tgrp["_prev_b"]
-        .expanding(min_periods=1)
-        .mean()
-        .reset_index(level=list(range(len(group_cols))), drop=True)
-        .to_numpy(dtype=np.float64),
-        f"hist_displayed_payoff_mean_{scope}": tgrp["_prev_disp_payoff"]
-        .expanding(min_periods=1)
-        .mean()
-        .reset_index(level=list(range(len(group_cols))), drop=True)
-        .to_numpy(dtype=np.float64),
-        f"hist_choice_switch_rate_{scope}": tgrp["_prev_switch"]
-        .expanding(min_periods=1)
-        .mean()
-        .reset_index(level=list(range(len(group_cols))), drop=True)
-        .to_numpy(dtype=np.float64),
+        # Expanding (full prior history) averages computed on already-shifted series,
+        # reindexed to tmp.index so interleaved ByFB game groups never misalign.
+        f"hist_choice_b_rate_{scope}": _aligned_expanding_mean("_prev_b"),
+        f"hist_displayed_payoff_mean_{scope}": _aligned_expanding_mean(
+            "_prev_disp_payoff"
+        ),
+        f"hist_choice_switch_rate_{scope}": _aligned_expanding_mean("_prev_switch"),
     }
 
-    drop_levels = list(range(len(group_cols)))
     for w in windows:
-        feats[f"roll{w}_choice_b_rate_{scope}"] = (
-            tgrp["_prev_b"]
-            .rolling(window=w, min_periods=1)
-            .mean()
-            .reset_index(level=drop_levels, drop=True)
-            .to_numpy(dtype=np.float64)
+        feats[f"roll{w}_choice_b_rate_{scope}"] = _aligned_rolling_mean("_prev_b", w)
+        feats[f"roll{w}_displayed_payoff_mean_{scope}"] = _aligned_rolling_mean(
+            "_prev_disp_payoff", w
         )
-        feats[f"roll{w}_displayed_payoff_mean_{scope}"] = (
-            tgrp["_prev_disp_payoff"]
-            .rolling(window=w, min_periods=1)
-            .mean()
-            .reset_index(level=drop_levels, drop=True)
-            .to_numpy(dtype=np.float64)
-        )
-        feats[f"roll{w}_choice_switch_rate_{scope}"] = (
-            tgrp["_prev_switch"]
-            .rolling(window=w, min_periods=1)
-            .mean()
-            .reset_index(level=drop_levels, drop=True)
-            .to_numpy(dtype=np.float64)
+        feats[f"roll{w}_choice_switch_rate_{scope}"] = _aligned_rolling_mean(
+            "_prev_switch", w
         )
 
     for k, arr in feats.items():
@@ -412,3 +410,269 @@ def build_cpc18_temporal_features(
         feature_columns=list(features_df.columns),
         history_windows=win_tuple,
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 01.4.8 — Deterministic semantic gamble grouping & Protocol A/B/C splits
+# (Strictly non-training, zero label access, zero effect on TEMPORAL_IMPL_VERSION)
+# ---------------------------------------------------------------------------
+
+CPC18_GAMBLE_SIGNATURE_COLS: tuple[str, ...] = (
+    "Ha",
+    "pHa",
+    "La",
+    "LotShapeA",
+    "LotNumA",
+    "Hb",
+    "pHb",
+    "Lb",
+    "LotShapeB",
+    "LotNumB",
+    "Amb",
+    "Corr",
+)
+
+
+def _format_signature_value(value: object) -> str:
+    """Format a gamble-definition cell deterministically so 1 and 1.0 collide."""
+    if value is None or pd.isna(value):
+        return ""
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (int, np.integer)):
+        return f"{float(int(value)):.12g}"
+    if isinstance(value, (float, np.floating)):
+        fval = float(value)
+        if not np.isfinite(fval):
+            raise TemporalPipelineError(
+                f"Non-finite numeric value in gamble definition: {value!r}"
+            )
+        if fval == 0.0:
+            fval = 0.0  # Normalize -0.0 to 0.0
+        return f"{fval:.12g}"
+    text = str(value).strip()
+    try:
+        parsed = float(text)
+    except ValueError:
+        return text
+    if np.isfinite(parsed):
+        if parsed == 0.0:
+            parsed = 0.0
+        return f"{parsed:.12g}"
+    return text
+
+
+def build_gamble_signatures(
+    df: pd.DataFrame,
+    *,
+    signature_cols: Sequence[str] = CPC18_GAMBLE_SIGNATURE_COLS,
+) -> pd.Series:
+    """Build canonical gamble-definition signatures so duplicate GameIDs stay grouped.
+
+    This key is **orientation-preserving**: it distinguishes which option is displayed
+    as A vs B and preserves `Amb` (probability visibility). Use it for displayed-B
+    prediction lookup, `CrossedFoldSplit.train_signatures`/`val_signatures`, and
+    target matching. Never infer that swapping A/B preserves a choice label.
+
+    In CPC18, GameID pairs [12, 13] and [19, 20] share identical 12-column gamble
+    definitions (270 GameIDs -> 268 unique signatures). Grouping by this signature
+    prevents semantic duplicate gambles from splitting across train/eval folds.
+    """
+    missing = [c for c in signature_cols if c not in df.columns]
+    if missing:
+        raise TemporalPipelineError(
+            f"Missing gamble-definition column(s) for signature grouping: {missing}"
+        )
+    if df.empty:
+        return pd.Series([], index=df.index, dtype="object", name="gamble_signature")
+
+    formatted_cols = [df[col].map(_format_signature_value) for col in signature_cols]
+    joined = formatted_cols[0].copy()
+    for part in formatted_cols[1:]:
+        joined = joined + "|" + part
+    joined.name = "gamble_signature"
+    return joined
+
+
+@dataclass(frozen=True)
+class CrossedFoldSplit:
+    """One deterministic fold covering Protocols A, B, and C without leakage."""
+
+    fold: int
+    train_users: tuple[object, ...]
+    val_users: tuple[object, ...]
+    train_signatures: tuple[str, ...]
+    val_signatures: tuple[str, ...]
+    protocol_a_train_idx: np.ndarray
+    protocol_a_eval_idx: np.ndarray
+    protocol_b_train_idx: np.ndarray
+    protocol_b_eval_idx: np.ndarray
+    protocol_c_train_idx: np.ndarray
+    protocol_c_eval_idx: np.ndarray
+
+
+def build_crossed_participant_game_splits(
+    df: pd.DataFrame,
+    *,
+    n_splits: int = 5,
+    seed: int = 42,
+    user_col: str = "SubjID",
+    game_col: str = "GameID",
+    signature_cols: Sequence[str] = CPC18_GAMBLE_SIGNATURE_COLS,
+) -> tuple[list[CrossedFoldSplit], dict[str, list[object]]]:
+    """Create deterministic participant x gamble-signature folds for Protocols A/B/C.
+
+    - Protocol A: unseen participants, all gamble signatures (current V2 regime).
+    - Protocol B: familiar participants (`train_users`), unseen gamble signatures.
+    - Protocol C: unseen participants (`val_users`), unseen gamble signatures
+      (cross-terms excluded from both train and eval).
+
+    Never reads target labels (`B`) or outcomes (`Payoff`, `Forgone`).
+    Returns `(folds, duplicate_game_id_groups)` where `duplicate_game_id_groups`
+    maps each colliding signature to its sorted GameID list.
+    """
+    if n_splits < 2:
+        raise TemporalPipelineError(f"n_splits must be >= 2, got {n_splits}")
+    if user_col not in df.columns:
+        raise TemporalPipelineError(f"Missing user column: {user_col!r}")
+
+    signatures = build_gamble_signatures(df, signature_cols=signature_cols)
+    users_series = df[user_col]
+    if users_series.isna().any():
+        raise TemporalPipelineError(f"User column {user_col!r} contains missing values")
+
+    unique_users = sorted(users_series.unique().tolist(), key=lambda x: str(x))
+    unique_sigs = sorted(signatures.unique().tolist())
+
+    # Group reversed A<->B symmetric-visibility (Amb==0) gambles together for split
+    # isolation, while keeping CrossedFoldSplit.*_signatures ORIENTATION-PRESERVING.
+    # Keying each equivalence group by its lexicographically smallest *present* ordered
+    # signature guarantees bit-for-bit identical splits when no reversed pairs exist.
+    ab_pairs = (
+        ("Ha", "Hb"),
+        ("pHa", "pHb"),
+        ("La", "Lb"),
+        ("LotShapeA", "LotShapeB"),
+        ("LotNumA", "LotNumB"),
+    )
+    sig_to_group: dict[str, str] = {s: s for s in unique_sigs}
+    if all(a in signature_cols and b in signature_cols for a, b in ab_pairs):
+        rev_df = df.copy()
+        for a_col, b_col in ab_pairs:
+            rev_df[a_col] = df[b_col]
+            rev_df[b_col] = df[a_col]
+        rev_signatures = build_gamble_signatures(rev_df, signature_cols=signature_cols)
+        if "Amb" in df.columns:
+            can_swap = (pd.to_numeric(df["Amb"], errors="coerce") == 0).to_numpy(
+                dtype=bool
+            )
+        else:
+            can_swap = np.ones(len(df), dtype=bool)
+        present_set = set(unique_sigs)
+        pair_df = pd.DataFrame(
+            {
+                "fwd": signatures.to_numpy(dtype=object),
+                "rev": rev_signatures.to_numpy(dtype=object),
+                "swap": can_swap,
+            }
+        ).drop_duplicates()
+        for _, prow in pair_df.iterrows():
+            if not prow["swap"]:
+                continue
+            fs, rs = str(prow["fwd"]), str(prow["rev"])
+            if rs in present_set and rs != fs:
+                rep = min(rs, fs)
+                sig_to_group[fs] = rep
+                sig_to_group[rs] = rep
+
+    unique_groups = sorted(set(sig_to_group.values()))
+    if len(unique_users) < n_splits:
+        raise TemporalPipelineError(
+            f"Need at least n_splits={n_splits} unique users, got {len(unique_users)}"
+        )
+    if len(unique_groups) < n_splits:
+        raise TemporalPipelineError(
+            f"Need at least n_splits={n_splits} unique gamble signature groups, got {len(unique_groups)}"
+        )
+
+    rng = np.random.default_rng(seed)
+    user_perm = [unique_users[i] for i in rng.permutation(len(unique_users))]
+    grp_perm = [unique_groups[i] for i in rng.permutation(len(unique_groups))]
+    user_chunks = [
+        list(c) for c in np.array_split(np.array(user_perm, dtype=object), n_splits)
+    ]
+    grp_chunks = [
+        list(c) for c in np.array_split(np.array(grp_perm, dtype=object), n_splits)
+    ]
+    group_to_members: dict[str, list[str]] = {}
+    for s_key, g_key in sig_to_group.items():
+        group_to_members.setdefault(g_key, []).append(s_key)
+    sig_chunks = [
+        [s_key for g_key in chunk for s_key in group_to_members[str(g_key)]]
+        for chunk in grp_chunks
+    ]
+
+    user_arr = users_series.to_numpy(dtype=object)
+    sig_arr = signatures.to_numpy(dtype=object)
+    positions = np.arange(len(df), dtype=np.int64)
+
+    duplicate_game_id_groups: dict[str, list[object]] = {}
+    if game_col in df.columns:
+        grouped = (
+            pd.DataFrame({"sig": sig_arr, "gid": df[game_col].to_numpy(dtype=object)})
+            .drop_duplicates()
+            .groupby("sig")["gid"]
+            .apply(lambda s: sorted(s.tolist(), key=lambda x: str(x)))
+        )
+        for sig_key, gids in grouped.items():
+            if len(gids) > 1:
+                duplicate_game_id_groups[str(sig_key)] = gids
+
+    folds: list[CrossedFoldSplit] = []
+    for k in range(n_splits):
+        val_u_set = set(user_chunks[k])
+        train_u_set = set(unique_users) - val_u_set
+        val_s_set = set(sig_chunks[k])
+        train_s_set = set(unique_sigs) - val_s_set
+
+        in_train_u = np.isin(user_arr, list(train_u_set))
+        in_val_u = np.isin(user_arr, list(val_u_set))
+        in_train_s = np.isin(sig_arr, list(train_s_set))
+        in_val_s = np.isin(sig_arr, list(val_s_set))
+
+        a_train = positions[in_train_u]
+        a_eval = positions[in_val_u]
+        b_train = positions[in_train_u & in_train_s]
+        b_eval = positions[in_train_u & in_val_s]
+        c_train = positions[in_train_u & in_train_s]
+        c_eval = positions[in_val_u & in_val_s]
+
+        # Defensive zero-leakage assertions
+        if not set(user_arr[a_train]).isdisjoint(set(user_arr[a_eval])):
+            raise TemporalPipelineError(f"Protocol A user leakage in fold {k}")
+        if not set(sig_arr[b_train]).isdisjoint(set(sig_arr[b_eval])):
+            raise TemporalPipelineError(f"Protocol B signature leakage in fold {k}")
+        if not set(user_arr[b_eval]).issubset(train_u_set):
+            raise TemporalPipelineError(f"Protocol B unexpected user in fold {k}")
+        if not set(user_arr[c_train]).isdisjoint(set(user_arr[c_eval])):
+            raise TemporalPipelineError(f"Protocol C user leakage in fold {k}")
+        if not set(sig_arr[c_train]).isdisjoint(set(sig_arr[c_eval])):
+            raise TemporalPipelineError(f"Protocol C signature leakage in fold {k}")
+
+        folds.append(
+            CrossedFoldSplit(
+                fold=k,
+                train_users=tuple(sorted(train_u_set, key=lambda x: str(x))),
+                val_users=tuple(sorted(val_u_set, key=lambda x: str(x))),
+                train_signatures=tuple(sorted(train_s_set)),
+                val_signatures=tuple(sorted(val_s_set)),
+                protocol_a_train_idx=a_train,
+                protocol_a_eval_idx=a_eval,
+                protocol_b_train_idx=b_train,
+                protocol_b_eval_idx=b_eval,
+                protocol_c_train_idx=c_train,
+                protocol_c_eval_idx=c_eval,
+            )
+        )
+
+    return folds, duplicate_game_id_groups

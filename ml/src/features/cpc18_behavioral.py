@@ -156,6 +156,7 @@ def compute_cpc18_extended_features(
             .expanding(min_periods=1)
             .mean()
             .reset_index(level=0, drop=True)
+            .reindex(aux.index)
             .to_numpy(dtype=np.float32)
         )
 
@@ -165,6 +166,7 @@ def compute_cpc18_extended_features(
             .rolling(window=w, min_periods=1)
             .mean()
             .reset_index(level=0, drop=True)
+            .reindex(aux.index)
             .to_numpy(dtype=np.float32)
         )
 
